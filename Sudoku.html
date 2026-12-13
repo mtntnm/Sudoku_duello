@@ -1,0 +1,1354 @@
+```html
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Sudoku Düello | Gerçek Zamanlı Multiplayer</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+    <!-- Firebase SDK (Compat v10 - Tek dosya HTML için en kararlı yapı) -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
+
+    <style>
+        * {
+            font-family: 'Inter', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+        body {
+            background-color: #0f172a; /* Slate 900 - Yüksek kontrast karanlık tema */
+            color: #f8fafc;
+            overflow-x: hidden;
+        }
+        /* 9x9 Ana Sudoku Tahtası Kalın 3x3 Çizgileri */
+        .sudoku-grid {
+            display: grid;
+            grid-template-columns: repeat(9, 1fr);
+            border: 3px solid #38bdf8;
+            background-color: #1e293b;
+            aspect-ratio: 1 / 1;
+            width: 100%;
+            max-width: 440px;
+            margin: 0 auto;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+        }
+        .sudoku-cell {
+            aspect-ratio: 1 / 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-right: 1px solid #334155;
+            border-bottom: 1px solid #334155;
+            position: relative;
+            cursor: pointer;
+            transition: background-color 0.1s ease;
+        }
+        /* Sağ 3x3 kalın sınırlar */
+        .sudoku-cell:nth-child(3n) {
+            border-right: 2.5px solid #64748b;
+        }
+        .sudoku-cell:nth-child(9n) {
+            border-right: none;
+        }
+        /* Alt 3x3 kalın sınırlar */
+        .sudoku-cell:nth-child(n+19):nth-child(-n+27),
+        .sudoku-cell:nth-child(n+46):nth-child(-n+54) {
+            border-bottom: 2.5px solid #64748b;
+        }
+        .sudoku-cell:nth-child(n+73):nth-child(-n+81) {
+            border-bottom: none;
+        }
+
+        /* Hücre Durum Renkleri */
+        .cell-fixed {
+            background-color: #0f172a;
+            color: #94a3b8;
+            font-weight: 800;
+        }
+        .cell-user {
+            color: #38bdf8;
+            font-weight: 700;
+        }
+        .cell-error {
+            background-color: rgba(239, 68, 68, 0.25) !important;
+            color: #f87171 !important;
+        }
+        .cell-highlight {
+            background-color: #273549;
+        }
+        .cell-same-num {
+            background-color: rgba(56, 189, 248, 0.22);
+        }
+        .cell-selected {
+            background-color: rgba(56, 189, 248, 0.45) !important;
+            box-shadow: inset 0 0 0 2px #38bdf8;
+        }
+
+        /* Not (Kalem) 3x3 Mini Izgara */
+        .notes-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            width: 100%;
+            height: 100%;
+            padding: 1px;
+        }
+        .note-item {
+            font-size: 9px;
+            line-height: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #cbd5e1;
+        }
+
+        /* Rakip Mini Haritası (Radar) */
+        .radar-grid {
+            display: grid;
+            grid-template-columns: repeat(9, 1fr);
+            width: 74px;
+            height: 74px;
+            border: 1.5px solid #64748b;
+            background-color: #0f172a;
+            border-radius: 6px;
+            overflow: hidden;
+        }
+        .radar-cell {
+            border-right: 0.5px solid #1e293b;
+            border-bottom: 0.5px solid #1e293b;
+        }
+        .radar-cell:nth-child(3n) { border-right: 1px solid #475569; }
+        .radar-cell:nth-child(9n) { border-right: none; }
+        .radar-cell:nth-child(n+19):nth-child(-n+27),
+        .radar-cell:nth-child(n+46):nth-child(-n+54) { border-bottom: 1px solid #475569; }
+        .radar-cell:nth-child(n+73):nth-child(-n+81) { border-bottom: none; }
+        
+        /* Rakibin başlangıç kareleri vs sonradan çözdüğü kareler */
+        .radar-given {
+            background-color: #334155; /* Başlangıçta açık olan kare */
+        }
+        .radar-solved {
+            background-color: #f59e0b; /* Rakibin kendi çözdüğü kare - Belirgin farklı ton */
+            box-shadow: inset 0 0 2px #000;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between">
+
+    <!-- ===================================================================== -->
+    <!-- KULLANICI BİLDİRİM KUTUSU (Alert Yerine Özel Toast/Modal Sistemi)     -->
+    <!-- ===================================================================== -->
+    <div id="toast-box" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 hidden px-5 py-3 rounded-xl font-bold text-sm shadow-2xl border transition-all duration-300 text-center max-w-[90vw]"></div>
+
+    <!-- ===================================================================== -->
+    <!-- FIREBASE AYAR MODALI (Arayüzden Doğrudan Config Yapıştırma)           -->
+    <!-- ===================================================================== -->
+    <div id="firebase-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 w-full max-w-md shadow-2xl">
+            <h2 class="text-xl font-extrabold text-sky-400 mb-2">Firebase Realtime Database Ayarı</h2>
+            <p class="text-xs text-slate-300 mb-4 leading-relaxed">
+                İki farklı telefondan gerçek zamanlı oynamak için Firebase Console'dan aldığınız <code class="text-amber-400">firebaseConfig</code> nesnesini aşağıya yapıştırın veya kod içindeki alana ekleyin.
+            </p>
+            <textarea id="firebase-config-input" rows="7" placeholder='{
+  apiKey: "AIzaSy...",
+  authDomain: "proje.firebaseapp.com",
+  databaseURL: "https://proje-default-rtdb.firebaseio.com",
+  projectId: "proje",
+  storageBucket: "proje.appspot.com",
+  messagingSenderId: "123456",
+  appId: "1:123456:web:abc"
+}' class="w-full bg-slate-900 text-emerald-400 font-mono text-xs p-3 rounded-xl border border-slate-600 focus:outline-none focus:border-sky-400 mb-4"></textarea>
+            
+            <div class="flex gap-2">
+                <button onclick="saveFirebaseConfig()" class="flex-1 bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold py-3 rounded-xl transition">Kaydet ve Bağlan</button>
+                <button onclick="toggleFirebaseModal(false)" class="px-4 bg-slate-700 hover:bg-slate-600 text-white font-bold py-3 rounded-xl transition">Kapat</button>
+            </div>
+            <button onclick="clearFirebaseConfig()" class="w-full mt-2 text-xs text-rose-400 hover:underline py-1">Kayıtlı Ayarı Sil (Test Moduna Dön)</button>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- ONAY MODALI (Skor Sıfırlama Onayı İçin)                              -->
+    <!-- ===================================================================== -->
+    <div id="confirm-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 w-full max-w-sm shadow-2xl text-center">
+            <h3 class="text-lg font-extrabold text-white mb-2">Skor Sıfırlansın mı?</h3>
+            <p id="confirm-modal-text" class="text-sm text-slate-300 mb-5">Bu rakiple aranızdaki birikmiş tüm galibiyet skorları kalıcı olarak sıfırlanacak.</p>
+            <div class="flex gap-3">
+                <button id="confirm-yes-btn" class="flex-1 bg-rose-600 hover:bg-rose-500 text-white font-bold py-3 rounded-xl transition">Evet, Sıfırla</button>
+                <button onclick="closeConfirmModal()" class="flex-1 bg-slate-700 hover:bg-slate-600 text-white font-bold py-3 rounded-xl transition">Vazgeç</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- EKRAN 1: GİRİŞ VE ODA SEÇİM EKRANI                                   -->
+    <!-- ===================================================================== -->
+    <div id="screen-home" class="w-full max-w-md mx-auto p-4 flex-1 flex flex-col justify-center">
+        <!-- Üst Durum Rozeti -->
+        <div class="flex items-center justify-between mb-6 bg-slate-800/90 border border-slate-700 px-4 py-2.5 rounded-2xl">
+            <div class="flex items-center gap-2">
+                <span id="connection-dot" class="w-3 h-3 rounded-full bg-amber-400 animate-pulse"></span>
+                <span id="connection-text" class="text-xs font-bold text-slate-300">Bot / Yerel Test Modu</span>
+            </div>
+            <button onclick="toggleFirebaseModal(true)" class="text-xs font-bold bg-slate-700 hover:bg-slate-600 text-sky-400 px-3 py-1.5 rounded-lg transition">
+                Firebase Ayarı
+            </button>
+        </div>
+
+        <!-- Başlık -->
+        <div class="text-center mb-6">
+            <div class="inline-block bg-sky-500/10 border border-sky-500/30 text-sky-400 text-xs font-extrabold px-3 py-1 rounded-full mb-2 tracking-wider uppercase">
+                2 Kişilik Canlı Arena
+            </div>
+            <h1 class="text-3xl font-black tracking-tight text-white">SUDOKU <span class="text-sky-400">DÜELLO</span></h1>
+            <p class="text-xs text-slate-400 mt-1">Anlık rakip radarı, kümülatif skor ve joker sistemi</p>
+        </div>
+
+        <!-- Kullanıcı Profil Kartı -->
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl p-5 mb-4 shadow-xl">
+            <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Kullanıcı Adınız</label>
+            <input type="text" id="username-input" maxlength="14" placeholder="Örn: Ahmet" 
+                class="w-full bg-slate-900 border-2 border-slate-700 focus:border-sky-400 rounded-xl px-4 py-3 text-white font-bold text-base focus:outline-none transition">
+            
+            <!-- Mevcut Joker Envanteri -->
+            <div class="mt-4 pt-4 border-t border-slate-700/80 flex items-center justify-between">
+                <span class="text-xs font-semibold text-slate-400">Kazanılan Jokerleriniz:</span>
+                <div class="flex gap-2">
+                    <span class="bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-extrabold px-2.5 py-1 rounded-lg">
+                        Kare Aç: <span id="inv-reveal">1</span>
+                    </span>
+                    <span class="bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-extrabold px-2.5 py-1 rounded-lg">
+                        Hata Tara: <span id="inv-check">1</span>
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Oda Kurma ve Katılma Kartı -->
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl p-5 shadow-xl space-y-4">
+            <button onclick="createRoom()" class="w-full bg-sky-500 hover:bg-sky-400 active:scale-[0.99] text-slate-950 font-black py-4 rounded-xl text-base shadow-lg shadow-sky-500/20 transition">
+                + YENİ MAÇ ODASI KUR
+            </button>
+
+            <div class="relative flex py-1 items-center">
+                <div class="flex-grow border-t border-slate-700"></div>
+                <span class="flex-shrink mx-3 text-xs font-bold text-slate-500 uppercase">veya odaya katıl</span>
+                <div class="flex-grow border-t border-slate-700"></div>
+            </div>
+
+            <div class="flex gap-2">
+                <input type="text" id="room-code-input" maxlength="4" placeholder="4 Haneli Kod" 
+                    class="w-1/2 bg-slate-900 border-2 border-slate-700 focus:border-emerald-400 rounded-xl px-4 py-3 text-center text-white font-black tracking-widest uppercase text-base focus:outline-none">
+                <button onclick="joinRoom()" class="w-1/2 bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-slate-950 font-black py-3 rounded-xl text-sm transition">
+                    MAÇA KATIL
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- EKRAN 2: LOBİ VE MAÇ AYARLARI EKRANI                                  -->
+    <!-- ===================================================================== -->
+    <div id="screen-lobby" class="w-full max-w-md mx-auto p-4 flex-1 hidden flex-col justify-center">
+        <!-- Oda Kodu Başlığı -->
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl p-4 mb-4 flex items-center justify-between">
+            <div>
+                <span class="text-[11px] font-bold text-slate-400 uppercase block">Oda Davet Kodu</span>
+                <span id="lobby-room-code" class="text-2xl font-black tracking-widest text-sky-400">----</span>
+            </div>
+            <div class="flex gap-2">
+                <button onclick="copyRoomCode()" class="bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold px-3 py-2 rounded-xl transition">Kodu Kopyala</button>
+                <button onclick="leaveRoom()" class="bg-rose-500/20 hover:bg-rose-500/30 text-rose-400 text-xs font-bold px-3 py-2 rounded-xl transition">Çık</button>
+            </div>
+        </div>
+
+        <!-- Oyuncular ve Kalıcı Kümülatif Skor Tablosu -->
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl p-5 mb-4 shadow-xl">
+            <div class="flex items-center justify-between mb-3">
+                <span class="text-xs font-extrabold text-slate-400 uppercase tracking-wider">Kayıtlı Rekabet Skoru</span>
+                <button onclick="askResetScore()" class="text-[11px] font-bold text-rose-400 hover:text-rose-300 underline">Skoru Sıfırla</button>
+            </div>
+
+            <div class="grid grid-cols-3 items-center bg-slate-900 rounded-xl p-4 border border-slate-700/80 text-center">
+                <div>
+                    <div id="lobby-p1-name" class="font-extrabold text-sky-400 text-sm truncate">Oyuncu 1</div>
+                    <div class="text-[10px] text-slate-500 font-bold mt-0.5">KURUCU</div>
+                </div>
+                <div class="flex items-center justify-center gap-2">
+                    <span id="lobby-p1-score" class="text-3xl font-black text-white">0</span>
+                    <span class="text-slate-600 font-black text-xl">-</span>
+                    <span id="lobby-p2-score" class="text-3xl font-black text-white">0</span>
+                </div>
+                <div>
+                    <div id="lobby-p2-name" class="font-extrabold text-amber-400 text-sm truncate">Bekleniyor...</div>
+                    <div id="lobby-p2-status" class="text-[10px] text-slate-500 font-bold mt-0.5">RAKİP</div>
+                </div>
+            </div>
+            <p class="text-[11px] text-slate-400 text-center mt-2">Skorlar kullanıcı adlarına göre kaydedilir ve her maç üzerine eklenir.</p>
+        </div>
+
+        <!-- Maç Kuralları: Zorluk Seviyesi & Joker Aç/Kapat -->
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl p-5 mb-4 shadow-xl space-y-4">
+            <div>
+                <label class="block text-xs font-extrabold text-slate-400 uppercase tracking-wider mb-2">Maç Zorluk Seviyesi</label>
+                <div class="grid grid-cols-4 gap-2" id="difficulty-buttons">
+                    <button onclick="setDifficulty('easy')" data-diff="easy" class="diff-btn py-2.5 rounded-xl text-xs font-extrabold border border-slate-600 bg-slate-900 text-slate-300">Kolay</button>
+                    <button onclick="setDifficulty('medium')" data-diff="medium" class="diff-btn py-2.5 rounded-xl text-xs font-extrabold border-2 border-sky-400 bg-sky-500/20 text-sky-300">Orta</button>
+                    <button onclick="setDifficulty('hard')" data-diff="hard" class="diff-btn py-2.5 rounded-xl text-xs font-extrabold border border-slate-600 bg-slate-900 text-slate-300">Zor</button>
+                    <button onclick="setDifficulty('expert')" data-diff="expert" class="diff-btn py-2.5 rounded-xl text-xs font-extrabold border border-slate-600 bg-slate-900 text-slate-300">Uzman</button>
+                </div>
+            </div>
+
+            <!-- Joker Kullanım Anahtarı (Açık / Kapalı) -->
+            <div class="pt-3 border-t border-slate-700 flex items-center justify-between">
+                <div class="pr-3">
+                    <div class="text-sm font-extrabold text-white">Bu Maçta Joker Kullanımı</div>
+                    <div id="joker-toggle-desc" class="text-xs text-emerald-400 font-semibold">Açık: Mevcut jokerler bu maçta kullanılabilir</div>
+                </div>
+                <button id="joker-toggle-btn" onclick="toggleMatchJokers()" class="w-14 h-8 rounded-full bg-emerald-500 p-1 transition-colors duration-200 flex items-center">
+                    <div id="joker-toggle-knob" class="w-6 h-6 rounded-full bg-white shadow-md transform translate-x-6 transition-transform duration-200"></div>
+                </button>
+            </div>
+        </div>
+
+        <!-- Maçı Başlat Butonu (Sadece Kurucu Başlatır) -->
+        <button id="start-match-btn" onclick="startMatch()" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black py-4 rounded-2xl text-base shadow-lg shadow-emerald-500/20 transition">
+            MAÇI BAŞLAT
+        </button>
+        <div id="guest-wait-msg" class="hidden text-center text-sm font-bold text-amber-400 bg-amber-500/10 border border-amber-500/30 py-3.5 rounded-2xl">
+            Oda kurucusunun maçı başlatması bekleniyor...
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- EKRAN 3: AKTİF OYUN ARENASI VE RAKİP RADARI                           -->
+    <!-- ===================================================================== -->
+    <div id="screen-game" class="w-full max-w-md mx-auto p-3 flex-1 hidden flex-col justify-between">
+        
+        <!-- Üst Bilgi Barı: Skor, Başlama Saati, Kronometre ve RAKİP RADARI -->
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl p-2.5 mb-2 flex items-center justify-between gap-2 shadow-lg">
+            <!-- Sol: Maç Bilgileri & Skor -->
+            <div class="flex-1 min-w-0">
+                <div class="flex items-center gap-1.5 mb-1">
+                    <span id="game-diff-badge" class="bg-sky-500/20 text-sky-300 text-[10px] font-extrabold px-2 py-0.5 rounded uppercase">ORTA</span>
+                    <span class="text-[11px] font-bold text-slate-400">Başlangıç: <strong id="game-start-time" class="text-white">--:--</strong></span>
+                </div>
+                
+                <!-- Kümülatif Skor ve Süre -->
+                <div class="flex items-center justify-between bg-slate-900/90 px-2.5 py-1.5 rounded-xl border border-slate-700/70">
+                    <div class="truncate pr-1">
+                        <div class="text-[10px] text-slate-400 font-bold truncate"><span id="game-p1-name">Sen</span> vs <span id="game-p2-name">Rakip</span></div>
+                        <div class="text-sm font-black text-white">
+                            <span id="game-p1-score" class="text-sky-400">0</span> - <span id="game-p2-score" class="text-amber-400">0</span>
+                        </div>
+                    </div>
+                    <div class="text-right pl-2 border-l border-slate-700">
+                        <div class="text-[9px] text-slate-400 font-bold uppercase">Süre</div>
+                        <div id="game-timer" class="text-sm font-black text-emerald-400 font-mono">00:00</div>
+                    </div>
+                </div>
+
+                <!-- İlerleme Yüzdeleri -->
+                <div class="flex justify-between text-[10px] font-bold mt-1.5 px-1">
+                    <span class="text-sky-400">Sen: <span id="my-progress">0</span>/81</span>
+                    <span class="text-amber-400">Rakip: <span id="opp-progress">0</span>/81</span>
+                </div>
+            </div>
+
+            <!-- Sağ Köşe: CANLI RAKİP İLERLEME HARİTASI (RADAR) -->
+            <div class="flex flex-col items-center shrink-0">
+                <span class="text-[9px] font-extrabold text-amber-400 uppercase tracking-wider mb-0.5">Rakip Durumu</span>
+                <div id="opponent-radar" class="radar-grid"></div>
+            </div>
+        </div>
+
+        <!-- Orta Alan: 9x9 ANA SUDOKU TAHTASI -->
+        <div class="my-auto py-1">
+            <div id="sudoku-board" class="sudoku-grid"></div>
+        </div>
+
+        <!-- Alt Alan: Jokerler (Aktifse), Araçlar ve 1-9 Rakam Tuş Takımı -->
+        <div class="space-y-2 mt-2">
+            <!-- Joker ve Kontrol Araçları Satırı -->
+            <div class="grid grid-cols-4 gap-1.5">
+                <button id="btn-note" onclick="toggleNoteMode()" class="bg-slate-800 border border-slate-600 text-slate-300 py-2 rounded-xl text-xs font-extrabold flex flex-col items-center justify-center transition">
+                    <span>Not Modu</span>
+                    <span id="note-status" class="text-[9px] text-slate-400">KAPALI</span>
+                </button>
+                <button onclick="eraseCell()" class="bg-slate-800 hover:bg-slate-700 border border-slate-600 text-rose-400 py-2 rounded-xl text-xs font-extrabold flex flex-col items-center justify-center transition">
+                    <span>Kareyi Sil</span>
+                    <span class="text-[9px] text-slate-400">TEMİZLE</span>
+                </button>
+                <!-- Joker 1: Kare Aç -->
+                <button id="joker-btn-reveal" onclick="useJokerReveal()" class="bg-amber-500/15 border border-amber-500/50 text-amber-300 py-2 rounded-xl text-xs font-extrabold flex flex-col items-center justify-center transition disabled:opacity-35">
+                    <span>Kare Aç</span>
+                    <span class="text-[9px] font-black">HAK: <span id="game-joker-reveal">0</span></span>
+                </button>
+                <!-- Joker 2: Hata Tara -->
+                <button id="joker-btn-check" onclick="useJokerCheck()" class="bg-emerald-500/15 border border-emerald-500/50 text-emerald-300 py-2 rounded-xl text-xs font-extrabold flex flex-col items-center justify-center transition disabled:opacity-35">
+                    <span>Hata Tara</span>
+                    <span class="text-[9px] font-black">HAK: <span id="game-joker-check">0</span></span>
+                </button>
+            </div>
+
+            <!-- 1-9 Rakam Tuş Takımı -->
+            <div class="grid grid-cols-9 gap-1">
+                <button onclick="inputNumber(1)" class="num-btn bg-slate-800 hover:bg-sky-500 hover:text-slate-950 active:scale-95 border border-slate-600 text-white font-black text-xl py-3 rounded-xl transition">1</button>
+                <button onclick="inputNumber(2)" class="num-btn bg-slate-800 hover:bg-sky-500 hover:text-slate-950 active:scale-95 border border-slate-600 text-white font-black text-xl py-3 rounded-xl transition">2</button>
+                <button onclick="inputNumber(3)" class="num-btn bg-slate-800 hover:bg-sky-500 hover:text-slate-950 active:scale-95 border border-slate-600 text-white font-black text-xl py-3 rounded-xl transition">3</button>
+                <button onclick="inputNumber(4)" class="num-btn bg-slate-800 hover:bg-sky-500 hover:text-slate-950 active:scale-95 border border-slate-600 text-white font-black text-xl py-3 rounded-xl transition">4</button>
+                <button onclick="inputNumber(5)" class="num-btn bg-slate-800 hover:bg-sky-500 hover:text-slate-950 active:scale-95 border border-slate-600 text-white font-black text-xl py-3 rounded-xl transition">5</button>
+                <button onclick="inputNumber(6)" class="num-btn bg-slate-800 hover:bg-sky-500 hover:text-slate-950 active:scale-95 border border-slate-600 text-white font-black text-xl py-3 rounded-xl transition">6</button>
+                <button onclick="inputNumber(7)" class="num-btn bg-slate-800 hover:bg-sky-500 hover:text-slate-950 active:scale-95 border border-slate-600 text-white font-black text-xl py-3 rounded-xl transition">7</button>
+                <button onclick="inputNumber(8)" class="num-btn bg-slate-800 hover:bg-sky-500 hover:text-slate-950 active:scale-95 border border-slate-600 text-white font-black text-xl py-3 rounded-xl transition">8</button>
+                <button onclick="inputNumber(9)" class="num-btn bg-slate-800 hover:bg-sky-500 hover:text-slate-950 active:scale-95 border border-slate-600 text-white font-black text-xl py-3 rounded-xl transition">9</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- EKRAN 4: MAÇ SONU VE ÖDÜL EKRANI                                      -->
+    <!-- ===================================================================== -->
+    <div id="screen-result" class="fixed inset-0 bg-slate-950/90 backdrop-blur-md z-40 hidden flex items-center justify-center p-4">
+        <div class="bg-slate-800 border-2 border-sky-400 rounded-3xl p-6 w-full max-w-sm text-center shadow-2xl">
+            <div id="result-badge" class="inline-block bg-emerald-500/20 text-emerald-400 text-xs font-black px-3 py-1 rounded-full uppercase mb-2">
+                MAÇ TAMAMLANDI
+            </div>
+            <h2 id="result-title" class="text-2xl font-black text-white mb-1">TEBRİKLER, KAZANDIN!</h2>
+            <p id="result-subtitle" class="text-xs text-slate-300 mb-4">Bulmacayı hatasız ilk tamamlayan sen oldun.</p>
+
+            <!-- Güncel Birikmiş Skor -->
+            <div class="bg-slate-900 border border-slate-700 rounded-2xl p-4 mb-4">
+                <div class="text-[11px] font-bold text-slate-400 uppercase mb-1">Güncel Toplam Skor</div>
+                <div class="flex items-center justify-center gap-4">
+                    <div>
+                        <div id="res-p1-name" class="text-xs font-bold text-sky-400">Oyuncu 1</div>
+                        <div id="res-p1-score" class="text-3xl font-black text-white">1</div>
+                    </div>
+                    <div class="text-slate-600 font-black text-2xl">:</div>
+                    <div>
+                        <div id="res-p2-name" class="text-xs font-bold text-amber-400">Oyuncu 2</div>
+                        <div id="res-p2-score" class="text-3xl font-black text-white">0</div>
+                    </div>
+                </div>
+                <div class="text-xs text-slate-400 mt-2">Maç Süresi: <strong id="res-duration" class="text-white">00:00</strong></div>
+            </div>
+
+            <!-- Kazanılan Ödül Kutusu -->
+            <div id="reward-box" class="bg-amber-500/15 border border-amber-500/40 rounded-2xl p-3 mb-5">
+                <div class="text-xs font-extrabold text-amber-300">KAZANILAN ÖDÜL</div>
+                <div id="reward-text" class="text-sm font-black text-white mt-0.5">+1 Kare Aç Jokeri Eklendi!</div>
+            </div>
+
+            <button onclick="returnToLobby()" class="w-full bg-sky-500 hover:bg-sky-400 text-slate-950 font-black py-3.5 rounded-xl text-sm transition">
+                LOBİYE DÖN (YENİ MAÇ)
+            </button>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- JAVASCRIPT OYUN MOTORU VE FIREBASE ENTEGRASYONU                       -->
+    <!-- ===================================================================== -->
+    <script>
+        /**
+         * 1. FIREBASE YAPILANDIRMASI
+         * Kendi Firebase projenizdeki ayarları doğrudan buraya yapıştırabilir
+         * veya uygulama içindeki "Firebase Ayarı" butonundan kaydedebilirsiniz.
+         */
+        const DEFAULT_FIREBASE_CONFIG = {
+            // apiKey: "BURAYA_YAPISTIRIN",
+            // authDomain: "...",
+            // databaseURL: "https://...",
+            // projectId: "...",
+            // storageBucket: "...",
+            // messagingSenderId: "...",
+            // appId: "..."
+        };
+
+        let db = null;
+        let isFirebaseConnected = false;
+
+        // Uygulama Durumu (State)
+        const state = {
+            username: localStorage.getItem('sudoku_username') || '',
+            roomCode: '',
+            isHost: false,
+            opponentName: 'Rakip Bot',
+            difficulty: 'medium',
+            jokersEnabled: true,
+            jokers: JSON.parse(localStorage.getItem('sudoku_jokers') || '{"reveal": 1, "check": 1}'),
+            
+            // Oyun İçi Durumlar
+            solution: [],      // 81 elemanlı tam çözüm
+            initialBoard: [],  // 81 elemanlı başlangıç tahtası (0 = boş)
+            userBoard: [],     // 81 elemanlı oyuncunun mevcut tahtası
+            notes: Array.from({ length: 81 }, () => []), // Hücre içi kalem notları
+            opponentSolvedMap: Array(81).fill(false),    // Rakibin çözdüğü kareler (Radar)
+            
+            selectedIdx: -1,
+            noteMode: false,
+            matchStartTime: null,
+            timerInterval: null,
+            botInterval: null,
+            matchFinished: false,
+            scores: { p1: 0, p2: 0 }
+        };
+
+        // Sayfa Yüklendiğinde Başlat
+        window.onload = () => {
+            initFirebase();
+            if (state.username) {
+                document.getElementById('username-input').value = state.username;
+            }
+            updateInventoryUI();
+        };
+
+        // =====================================================================
+        // FIREBASE BAĞLANTI VE AYAR YÖNETİMİ
+        // =====================================================================
+        function initFirebase() {
+            let config = DEFAULT_FIREBASE_CONFIG;
+            const savedConfigStr = localStorage.getItem('sudoku_firebase_config');
+            
+            if (savedConfigStr) {
+                try {
+                    config = JSON.parse(savedConfigStr);
+                } catch (e) {
+                    console.error("Kayıtlı Firebase config okunamadı", e);
+                }
+            }
+
+            if (config && config.apiKey && config.databaseURL) {
+                try {
+                    if (!firebase.apps.length) {
+                        firebase.initializeApp(config);
+                    }
+                    db = firebase.database();
+                    isFirebaseConnected = true;
+                    document.getElementById('connection-dot').className = "w-3 h-3 rounded-full bg-emerald-400";
+                    document.getElementById('connection-text').textContent = "Firebase Canlı Bağlı";
+                    document.getElementById('connection-text').className = "text-xs font-bold text-emerald-400";
+                } catch (err) {
+                    showToast("Firebase bağlantı hatası: " + err.message, "error");
+                }
+            } else {
+                isFirebaseConnected = false;
+                document.getElementById('connection-dot').className = "w-3 h-3 rounded-full bg-amber-400 animate-pulse";
+                document.getElementById('connection-text').textContent = "Bot / Yerel Test Modu";
+                document.getElementById('connection-text').className = "text-xs font-bold text-amber-300";
+            }
+        }
+
+        function toggleFirebaseModal(show) {
+            const modal = document.getElementById('firebase-modal');
+            if (show) {
+                const saved = localStorage.getItem('sudoku_firebase_config');
+                if (saved) document.getElementById('firebase-config-input').value = saved;
+                modal.classList.remove('hidden');
+            } else {
+                modal.classList.add('hidden');
+            }
+        }
+
+        function saveFirebaseConfig() {
+            let raw = document.getElementById('firebase-config-input').value.trim();
+            if (!raw) return showToast("Lütfen config bilgilerini yapıştırın.", "error");
+
+            try {
+                // JS nesnesi formatında yapıştırıldıysa geçerli JSON'a dönüştür
+                if (raw.includes('const firebaseConfig =')) {
+                    raw = raw.split('=')[1].replace(';', '').trim();
+                }
+                // Tırnaksız anahtarları tırnak içine al
+                const jsonStr = raw.replace(/(['"])?([a-zA-Z0-9_]+)(['"])?\s*:/g, '"$2": ');
+                const parsed = JSON.parse(jsonStr);
+                
+                if (!parsed.apiKey || !parsed.databaseURL) {
+                    return showToast("apiKey ve databaseURL alanları zorunludur!", "error");
+                }
+                localStorage.setItem('sudoku_firebase_config', JSON.stringify(parsed));
+                showToast("Firebase ayarları kaydedildi! Sayfa yenileniyor...", "success");
+                setTimeout(() => location.reload(), 1000);
+            } catch (e) {
+                showToast("Format hatası! Lütfen geçerli bir Firebase config nesnesi girin.", "error");
+            }
+        }
+
+        function clearFirebaseConfig() {
+            localStorage.removeItem('sudoku_firebase_config');
+            showToast("Firebase ayarı silindi, test moduna dönülüyor...", "info");
+            setTimeout(() => location.reload(), 900);
+        }
+
+        // =====================================================================
+        // KULLANICI PROFİLİ VE ODA İŞLEMLERİ
+        // =====================================================================
+        function validateUsername() {
+            const input = document.getElementById('username-input').value.trim();
+            if (!input || input.length < 2) {
+                showToast("Lütfen en az 2 harfli bir kullanıcı adı girin.", "error");
+                return false;
+            }
+            state.username = input;
+            localStorage.setItem('sudoku_username', state.username);
+            return true;
+        }
+
+        function updateInventoryUI() {
+            document.getElementById('inv-reveal').textContent = state.jokers.reveal;
+            document.getElementById('inv-check').textContent = state.jokers.check;
+            localStorage.setItem('sudoku_jokers', JSON.stringify(state.jokers));
+        }
+
+        function createRoom() {
+            if (!validateUsername()) return;
+
+            // 4 Haneli Rastgele Oda Kodu
+            const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+            let code = "";
+            for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+
+            state.roomCode = code;
+            state.isHost = true;
+            state.difficulty = 'medium';
+            state.jokersEnabled = true;
+
+            if (isFirebaseConnected) {
+                const roomRef = db.ref('rooms/' + code);
+                roomRef.set({
+                    host: state.username,
+                    guest: '',
+                    difficulty: 'medium',
+                    jokersEnabled: true,
+                    status: 'lobby',
+                    createdAt: Date.now()
+                });
+                listenRoomFirebase(code);
+            } else {
+                // Bot Test Modu
+                state.opponentName = "Rakip Bot";
+                loadRivalryScore(state.username, state.opponentName);
+                openLobbyUI();
+                showToast("Test Odası Kuruldu! Rakip Bot hazır.", "success");
+            }
+        }
+
+        function joinRoom() {
+            if (!validateUsername()) return;
+            const code = document.getElementById('room-code-input').value.trim().toUpperCase();
+            if (code.length !== 4) {
+                return showToast("Lütfen 4 haneli oda kodunu girin.", "error");
+            }
+
+            if (!isFirebaseConnected) {
+                return showToast("Başka bir telefona bağlanmak için önce 'Firebase Ayarı' yapmalısınız.", "error");
+            }
+
+            const roomRef = db.ref('rooms/' + code);
+            roomRef.once('value', (snap) => {
+                const data = snap.val();
+                if (!data) {
+                    return showToast("Bu koda sahip bir oda bulunamadı!", "error");
+                }
+                if (data.guest && data.guest !== state.username) {
+                    return showToast("Bu oda şu anda dolu!", "error");
+                }
+                state.roomCode = code;
+                state.isHost = false;
+                roomRef.update({ guest: state.username });
+                listenRoomFirebase(code);
+            });
+        }
+
+        function listenRoomFirebase(code) {
+            const roomRef = db.ref('rooms/' + code);
+            roomRef.on('value', (snap) => {
+                const data = snap.val();
+                if (!data) return;
+
+                state.difficulty = data.difficulty || 'medium';
+                state.jokersEnabled = data.jokersEnabled !== undefined ? data.jokersEnabled : true;
+                
+                const p1 = data.host;
+                const p2 = data.guest || 'Bekleniyor...';
+                state.opponentName = state.isHost ? p2 : p1;
+
+                // Lobi Arayüzünü Güncelle
+                document.getElementById('lobby-p1-name').textContent = p1;
+                document.getElementById('lobby-p2-name').textContent = p2;
+                updateLobbyControlsUI();
+
+                if (data.guest) {
+                    loadRivalryScore(p1, p2);
+                }
+
+                // Maç Başladıysa Oyun Ekranına Geç
+                if (data.status === 'playing' && document.getElementById('screen-game').classList.contains('hidden')) {
+                    state.solution = data.solution;
+                    state.initialBoard = data.initialBoard;
+                    state.matchStartTime = data.startTime;
+                    beginMatchUI();
+                }
+
+                // Rakip İlerleme Haritasını (Radar) Canlı Dinle
+                if (data.status === 'playing') {
+                    const oppProgress = state.isHost ? data.guestProgress : data.hostProgress;
+                    if (oppProgress) {
+                        state.opponentSolvedMap = oppProgress;
+                        renderOpponentRadar();
+                    }
+
+                    // Kazanan Kontrolü
+                    if (data.winner && !state.matchFinished) {
+                        handleMatchEnd(data.winner === state.username, data.winner);
+                    }
+                }
+            });
+            openLobbyUI();
+        }
+
+        function openLobbyUI() {
+            switchScreen('screen-lobby');
+            document.getElementById('lobby-room-code').textContent = state.roomCode;
+            document.getElementById('lobby-p1-name').textContent = state.isHost ? state.username : state.opponentName;
+            document.getElementById('lobby-p2-name').textContent = state.isHost ? state.opponentName : state.username;
+            updateLobbyControlsUI();
+        }
+
+        function updateLobbyControlsUI() {
+            // Zorluk butonları vurgusu
+            document.querySelectorAll('.diff-btn').forEach(btn => {
+                if (btn.dataset.diff === state.difficulty) {
+                    btn.className = "diff-btn py-2.5 rounded-xl text-xs font-extrabold border-2 border-sky-400 bg-sky-500/20 text-sky-300";
+                } else {
+                    btn.className = "diff-btn py-2.5 rounded-xl text-xs font-extrabold border border-slate-600 bg-slate-900 text-slate-300";
+                }
+                btn.disabled = !state.isHost;
+            });
+
+            // Joker Toggle Görünümü
+            const btn = document.getElementById('joker-toggle-btn');
+            const knob = document.getElementById('joker-toggle-knob');
+            const desc = document.getElementById('joker-toggle-desc');
+
+            if (state.jokersEnabled) {
+                btn.className = "w-14 h-8 rounded-full bg-emerald-500 p-1 transition-colors duration-200 flex items-center";
+                knob.className = "w-6 h-6 rounded-full bg-white shadow-md transform translate-x-6 transition-transform duration-200";
+                desc.textContent = "Açık: Mevcut jokerler bu maçta kullanılabilir";
+                desc.className = "text-xs text-emerald-400 font-semibold";
+            } else {
+                btn.className = "w-14 h-8 rounded-full bg-slate-600 p-1 transition-colors duration-200 flex items-center";
+                knob.className = "w-6 h-6 rounded-full bg-white shadow-md transform translate-x-0 transition-transform duration-200";
+                desc.textContent = "Kapalı: Jokerler korunur, bu maçta kullanılmaz";
+                desc.className = "text-xs text-slate-400 font-semibold";
+            }
+
+            // Kurucu / Misafir Buton Görünürlüğü
+            if (state.isHost) {
+                document.getElementById('start-match-btn').classList.remove('hidden');
+                document.getElementById('guest-wait-msg').classList.add('hidden');
+            } else {
+                document.getElementById('start-match-btn').classList.add('hidden');
+                document.getElementById('guest-wait-msg').classList.remove('hidden');
+            }
+        }
+
+        function setDifficulty(diff) {
+            if (!state.isHost) return;
+            state.difficulty = diff;
+            updateLobbyControlsUI();
+            if (isFirebaseConnected) {
+                db.ref('rooms/' + state.roomCode).update({ difficulty: diff });
+            }
+        }
+
+        function toggleMatchJokers() {
+            if (!state.isHost) return showToast("Sadece oda kurucusu maç ayarını değiştirebilir.", "info");
+            state.jokersEnabled = !state.jokersEnabled;
+            updateLobbyControlsUI();
+            if (isFirebaseConnected) {
+                db.ref('rooms/' + state.roomCode).update({ jokersEnabled: state.jokersEnabled });
+            }
+        }
+
+        function copyRoomCode() {
+            const temp = document.createElement('input');
+            temp.value = state.roomCode;
+            document.body.appendChild(temp);
+            temp.select();
+            document.execCommand('copy');
+            document.body.removeChild(temp);
+            showToast("Oda kodu kopyalandı: " + state.roomCode, "success");
+        }
+
+        function leaveRoom() {
+            clearInterval(state.timerInterval);
+            clearInterval(state.botInterval);
+            if (isFirebaseConnected && state.roomCode) {
+                db.ref('rooms/' + state.roomCode).off();
+            }
+            switchScreen('screen-home');
+        }
+
+        // =====================================================================
+        // KALICI SKOR YÖNETİMİ (Kümülatif & Sıfırlanabilir)
+        // =====================================================================
+        function getRivalryKey(nameA, nameB) {
+            const sorted = [nameA.toLowerCase(), nameB.toLowerCase()].sort();
+            return `rivalry_${sorted[0]}_vs_${sorted[1]}`;
+        }
+
+        function loadRivalryScore(p1Name, p2Name) {
+            if (!p2Name || p2Name === 'Bekleniyor...') return;
+            const key = getRivalryKey(p1Name, p2Name);
+
+            if (isFirebaseConnected) {
+                db.ref('rivalries/' + key).on('value', (snap) => {
+                    const val = snap.val() || {};
+                    state.scores.p1 = val[p1Name] || 0;
+                    state.scores.p2 = val[p2Name] || 0;
+                    updateScoreDisplays();
+                });
+            } else {
+                const localData = JSON.parse(localStorage.getItem(key) || '{}');
+                state.scores.p1 = localData[p1Name] || 0;
+                state.scores.p2 = localData[p2Name] || 0;
+                updateScoreDisplays();
+            }
+        }
+
+        function updateScoreDisplays() {
+            document.getElementById('lobby-p1-score').textContent = state.scores.p1;
+            document.getElementById('lobby-p2-score').textContent = state.scores.p2;
+            document.getElementById('game-p1-score').textContent = state.scores.p1;
+            document.getElementById('game-p2-score').textContent = state.scores.p2;
+        }
+
+        function incrementWinnerScore(winnerName) {
+            const p1Name = document.getElementById('lobby-p1-name').textContent;
+            const p2Name = document.getElementById('lobby-p2-name').textContent;
+            const key = getRivalryKey(p1Name, p2Name);
+
+            if (winnerName === p1Name) state.scores.p1 += 1;
+            else state.scores.p2 += 1;
+
+            const payload = {
+                [p1Name]: state.scores.p1,
+                [p2Name]: state.scores.p2,
+                updatedAt: Date.now()
+            };
+
+            if (isFirebaseConnected) {
+                db.ref('rivalries/' + key).set(payload);
+            } else {
+                localStorage.setItem(key, JSON.stringify(payload));
+            }
+            updateScoreDisplays();
+        }
+
+        function askResetScore() {
+            const p2Name = document.getElementById('lobby-p2-name').textContent;
+            if (p2Name === 'Bekleniyor...') return showToast("Henüz rakip katılmadı.", "info");
+            
+            document.getElementById('confirm-modal').classList.remove('hidden');
+            document.getElementById('confirm-yes-btn').onclick = () => {
+                const p1Name = document.getElementById('lobby-p1-name').textContent;
+                const key = getRivalryKey(p1Name, p2Name);
+                state.scores = { p1: 0, p2: 0 };
+                const payload = { [p1Name]: 0, [p2Name]: 0 };
+
+                if (isFirebaseConnected) db.ref('rivalries/' + key).set(payload);
+                else localStorage.setItem(key, JSON.stringify(payload));
+
+                updateScoreDisplays();
+                closeConfirmModal();
+                showToast("Rekabet skoru sıfırlandı!", "success");
+            };
+        }
+
+        function closeConfirmModal() {
+            document.getElementById('confirm-modal').classList.add('hidden');
+        }
+
+        // =====================================================================
+        // SUDOKU BULMACA ÜRETİCİ (Geçerli & Tek Çözümlü 9x9)
+        // =====================================================================
+        function generateSudoku(difficulty) {
+            const board = Array(81).fill(0);
+
+            function isValid(b, idx, num) {
+                const row = Math.floor(idx / 9);
+                const col = idx % 9;
+                const boxRow = Math.floor(row / 3) * 3;
+                const boxCol = Math.floor(col / 3) * 3;
+
+                for (let i = 0; i < 9; i++) {
+                    if (b[row * 9 + i] === num) return false;
+                    if (b[i * 9 + col] === num) return false;
+                    const r = boxRow + Math.floor(i / 3);
+                    const c = boxCol + (i % 3);
+                    if (b[r * 9 + c] === num) return false;
+                }
+                return true;
+            }
+
+            function fillBoard(idx) {
+                if (idx === 81) return true;
+                const nums = [1, 2, 3, 4, 5, 6, 7, 8, 9].sort(() => Math.random() - 0.5);
+                for (let num of nums) {
+                    if (isValid(board, idx, num)) {
+                        board[idx] = num;
+                        if (fillBoard(idx + 1)) return true;
+                        board[idx] = 0;
+                    }
+                }
+                return false;
+            }
+
+            fillBoard(0);
+            const solution = [...board];
+            const puzzle = [...board];
+
+            // Zorluğa göre silinecek hücre sayısı
+            const removeCounts = { easy: 32, medium: 42, hard: 50, expert: 56 };
+            let toRemove = removeCounts[difficulty] || 42;
+
+            const indices = Array.from({ length: 81 }, (_, i) => i).sort(() => Math.random() - 0.5);
+            for (let i = 0; i < toRemove; i++) {
+                puzzle[indices[i]] = 0;
+            }
+
+            return { solution, puzzle };
+        }
+
+        // =====================================================================
+        // MAÇ BAŞLATMA VE OYUN EKRANI MANTIĞI
+        // =====================================================================
+        function startMatch() {
+            if (isFirebaseConnected && state.opponentName === 'Bekleniyor...') {
+                return showToast("Maçı başlatmak için rakibin odaya katılmasını bekleyin!", "error");
+            }
+
+            const { solution, puzzle } = generateSudoku(state.difficulty);
+            const startTime = Date.now();
+            const initialProgress = puzzle.map(v => v !== 0);
+
+            if (isFirebaseConnected) {
+                db.ref('rooms/' + state.roomCode).update({
+                    status: 'playing',
+                    solution: solution,
+                    initialBoard: puzzle,
+                    startTime: startTime,
+                    hostProgress: initialProgress,
+                    guestProgress: initialProgress,
+                    winner: null
+                });
+            } else {
+                state.solution = solution;
+                state.initialBoard = puzzle;
+                state.matchStartTime = startTime;
+                beginMatchUI();
+            }
+        }
+
+        function beginMatchUI() {
+            state.matchFinished = false;
+            state.userBoard = [...state.initialBoard];
+            state.notes = Array.from({ length: 81 }, () => []);
+            state.opponentSolvedMap = state.initialBoard.map(v => v !== 0);
+            state.selectedIdx = -1;
+            state.noteMode = false;
+
+            // Üst Bilgileri Doldur
+            const diffLabels = { easy: 'KOLAY', medium: 'ORTA', hard: 'ZOR', expert: 'UZMAN' };
+            document.getElementById('game-diff-badge').textContent = diffLabels[state.difficulty];
+            
+            const startDate = new Date(state.matchStartTime);
+            const hh = String(startDate.getHours()).padStart(2, '0');
+            const mm = String(startDate.getMinutes()).padStart(2, '0');
+            document.getElementById('game-start-time').textContent = `${hh}:${mm}`;
+
+            document.getElementById('game-p1-name').textContent = document.getElementById('lobby-p1-name').textContent;
+            document.getElementById('game-p2-name').textContent = document.getElementById('lobby-p2-name').textContent;
+            updateScoreDisplays();
+
+            // Joker Butonlarını Maç Ayarına Göre Aktif/Pasif Yap
+            updateGameJokerButtons();
+
+            switchScreen('screen-game');
+            renderBoard();
+            renderOpponentRadar();
+            updateProgressCounts();
+
+            // Kronometre Başlat
+            clearInterval(state.timerInterval);
+            state.timerInterval = setInterval(updateTimer, 1000);
+            updateTimer();
+
+            // Eğer Bot Modundaysak Rakip Bot Simülasyonunu Başlat
+            if (!isFirebaseConnected) {
+                startBotSimulation();
+            }
+        }
+
+        function updateTimer() {
+            const elapsed = Math.floor((Date.now() - state.matchStartTime) / 1000);
+            const mins = String(Math.floor(elapsed / 60)).padStart(2, '0');
+            const secs = String(elapsed % 60).padStart(2, '0');
+            document.getElementById('game-timer').textContent = `${mins}:${secs}`;
+        }
+
+        function startBotSimulation() {
+            clearInterval(state.botInterval);
+            const speeds = { easy: 4500, medium: 3500, hard: 2800, expert: 2200 };
+            state.botInterval = setInterval(() => {
+                if (state.matchFinished) return;
+                // Botun henüz çözmediği karelerden birini bul ve çöz
+                const unsolved = [];
+                state.opponentSolvedMap.forEach((done, idx) => {
+                    if (!done) unsolved.push(idx);
+                });
+
+                if (unsolved.length > 0) {
+                    const pick = unsolved[Math.floor(Math.random() * unsolved.length)];
+                    state.opponentSolvedMap[pick] = true;
+                    renderOpponentRadar();
+                    updateProgressCounts();
+
+                    if (unsolved.length === 1) {
+                        handleMatchEnd(false, state.opponentName);
+                    }
+                }
+            }, speeds[state.difficulty] || 3500);
+        }
+
+        // =====================================================================
+        // TAHTA VE RAKİP RADARI ÇİZİMİ
+        // =====================================================================
+        function renderBoard() {
+            const boardEl = document.getElementById('sudoku-board');
+            boardEl.innerHTML = '';
+
+            const selRow = state.selectedIdx >= 0 ? Math.floor(state.selectedIdx / 9) : -1;
+            const selCol = state.selectedIdx >= 0 ? state.selectedIdx % 9 : -1;
+            const selBox = state.selectedIdx >= 0 ? Math.floor(selRow / 3) * 3 + Math.floor(selCol / 3) : -1;
+            const selVal = state.selectedIdx >= 0 ? state.userBoard[state.selectedIdx] : 0;
+
+            for (let i = 0; i < 81; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'sudoku-cell text-lg sm:text-xl';
+                
+                const r = Math.floor(i / 9);
+                const c = i % 9;
+                const b = Math.floor(r / 3) * 3 + Math.floor(c / 3);
+                const val = state.userBoard[i];
+                const isGiven = state.initialBoard[i] !== 0;
+
+                if (isGiven) {
+                    cell.classList.add('cell-fixed');
+                } else {
+                    cell.classList.add('cell-user');
+                    if (val !== 0 && val !== state.solution[i]) {
+                        cell.classList.add('cell-error');
+                    }
+                }
+
+                // Seçili Hücre ve Satır/Sütun/Kutu Vurguları
+                if (i === state.selectedIdx) {
+                    cell.classList.add('cell-selected');
+                } else if (state.selectedIdx >= 0) {
+                    if (r === selRow || c === selCol || b === selBox) {
+                        cell.classList.add('cell-highlight');
+                    }
+                    if (selVal !== 0 && val === selVal) {
+                        cell.classList.add('cell-same-num');
+                    }
+                }
+
+                // İçerik: Rakam veya Notlar
+                if (val !== 0) {
+                    cell.textContent = val;
+                } else if (state.notes[i].length > 0) {
+                    const notesDiv = document.createElement('div');
+                    notesDiv.className = 'notes-grid';
+                    for (let n = 1; n <= 9; n++) {
+                        const span = document.createElement('span');
+                        span.className = 'note-item';
+                        span.textContent = state.notes[i].includes(n) ? n : '';
+                        notesDiv.appendChild(span);
+                    }
+                    cell.appendChild(notesDiv);
+                }
+
+                cell.onclick = () => {
+                    state.selectedIdx = i;
+                    renderBoard();
+                };
+                boardEl.appendChild(cell);
+            }
+        }
+
+        function renderOpponentRadar() {
+            const radarEl = document.getElementById('opponent-radar');
+            radarEl.innerHTML = '';
+
+            for (let i = 0; i < 81; i++) {
+                const dot = document.createElement('div');
+                dot.className = 'radar-cell';
+                
+                if (state.initialBoard[i] !== 0) {
+                    dot.classList.add('radar-given'); // Başlangıçta zaten açık olan kare
+                } else if (state.opponentSolvedMap[i]) {
+                    dot.classList.add('radar-solved'); // Rakibin kendi bulduğu kare (Turuncu/Amber karartma)
+                }
+                radarEl.appendChild(dot);
+            }
+        }
+
+        function updateProgressCounts() {
+            let myCorrect = 0;
+            let oppCorrect = 0;
+            for (let i = 0; i < 81; i++) {
+                if (state.userBoard[i] === state.solution[i]) myCorrect++;
+                if (state.opponentSolvedMap[i]) oppCorrect++;
+            }
+            document.getElementById('my-progress').textContent = myCorrect;
+            document.getElementById('opp-progress').textContent = oppCorrect;
+        }
+
+        // =====================================================================
+        // OYUNCU HAMLELERİ, NOT MODU VE JOKERLER
+        // =====================================================================
+        function inputNumber(num) {
+            if (state.matchFinished || state.selectedIdx < 0) return;
+            if (state.initialBoard[state.selectedIdx] !== 0) return; // Sabit kare değiştirilemez
+
+            if (state.noteMode) {
+                state.userBoard[state.selectedIdx] = 0;
+                const idx = state.notes[state.selectedIdx].indexOf(num);
+                if (idx > -1) state.notes[state.selectedIdx].splice(idx, 1);
+                else state.notes[state.selectedIdx].push(num);
+            } else {
+                state.notes[state.selectedIdx] = [];
+                state.userBoard[state.selectedIdx] = num;
+                syncMyProgressToFirebase();
+                checkWinCondition();
+            }
+
+            renderBoard();
+            updateProgressCounts();
+        }
+
+        function eraseCell() {
+            if (state.matchFinished || state.selectedIdx < 0) return;
+            if (state.initialBoard[state.selectedIdx] !== 0) return;
+
+            state.userBoard[state.selectedIdx] = 0;
+            state.notes[state.selectedIdx] = [];
+            syncMyProgressToFirebase();
+            renderBoard();
+            updateProgressCounts();
+        }
+
+        function toggleNoteMode() {
+            state.noteMode = !state.noteMode;
+            const btn = document.getElementById('btn-note');
+            const status = document.getElementById('note-status');
+            if (state.noteMode) {
+                btn.className = "bg-sky-500/20 border-2 border-sky-400 text-sky-300 py-2 rounded-xl text-xs font-extrabold flex flex-col items-center justify-center transition";
+                status.textContent = "AÇIK";
+                status.className = "text-[9px] text-sky-400 font-black";
+            } else {
+                btn.className = "bg-slate-800 border border-slate-600 text-slate-300 py-2 rounded-xl text-xs font-extrabold flex flex-col items-center justify-center transition";
+                status.textContent = "KAPALI";
+                status.className = "text-[9px] text-slate-400";
+            }
+        }
+
+        function updateGameJokerButtons() {
+            document.getElementById('game-joker-reveal').textContent = state.jokers.reveal;
+            document.getElementById('game-joker-check').textContent = state.jokers.check;
+
+            const revealBtn = document.getElementById('joker-btn-reveal');
+            const checkBtn = document.getElementById('joker-btn-check');
+
+            if (!state.jokersEnabled) {
+                revealBtn.disabled = true;
+                checkBtn.disabled = true;
+            } else {
+                revealBtn.disabled = state.jokers.reveal <= 0;
+                checkBtn.disabled = state.jokers.check <= 0;
+            }
+        }
+
+        // Joker 1: Seçili (veya rastgele boş) kareyi doğru rakamla açar
+        function useJokerReveal() {
+            if (!state.jokersEnabled || state.jokers.reveal <= 0 || state.matchFinished) return;
+
+            let targetIdx = state.selectedIdx;
+            if (targetIdx < 0 || state.userBoard[targetIdx] === state.solution[targetIdx]) {
+                const empties = [];
+                for (let i = 0; i < 81; i++) {
+                    if (state.userBoard[i] !== state.solution[i]) empties.push(i);
+                }
+                if (empties.length === 0) return;
+                targetIdx = empties[Math.floor(Math.random() * empties.length)];
+            }
+
+            state.jokers.reveal -= 1;
+            updateInventoryUI();
+            updateGameJokerButtons();
+
+            state.selectedIdx = targetIdx;
+            state.notes[targetIdx] = [];
+            state.userBoard[targetIdx] = state.solution[targetIdx];
+            
+            showToast("Kare Aç jokeri kullanıldı!", "success");
+            syncMyProgressToFirebase();
+            renderBoard();
+            updateProgressCounts();
+            checkWinCondition();
+        }
+
+        // Joker 2: Tahtadaki hatalı girilmiş tüm rakamları temizler
+        function useJokerCheck() {
+            if (!state.jokersEnabled || state.jokers.check <= 0 || state.matchFinished) return;
+
+            let fixedCount = 0;
+            for (let i = 0; i < 81; i++) {
+                if (state.userBoard[i] !== 0 && state.userBoard[i] !== state.solution[i]) {
+                    state.userBoard[i] = 0;
+                    fixedCount++;
+                }
+            }
+
+            state.jokers.check -= 1;
+            updateInventoryUI();
+            updateGameJokerButtons();
+
+            showToast(fixedCount > 0 ? `${fixedCount} hatalı kare temizlendi!` : "Harika! Hiç hatan yok.", "info");
+            syncMyProgressToFirebase();
+            renderBoard();
+            updateProgressCounts();
+        }
+
+        // =====================================================================
+        // SENKRONİZASYON VE BİTİŞ KONTROLÜ
+        // =====================================================================
+        function syncMyProgressToFirebase() {
+            if (!isFirebaseConnected) return;
+            // Sadece doğru çözülmüş karelerin true/false haritasını gönder (rakamları gizli tut)
+            const mySolvedMap = state.userBoard.map((val, idx) => val === state.solution[idx]);
+            const field = state.isHost ? 'hostProgress' : 'guestProgress';
+            db.ref('rooms/' + state.roomCode).update({ [field]: mySolvedMap });
+        }
+
+        function checkWinCondition() {
+            for (let i = 0; i < 81; i++) {
+                if (state.userBoard[i] !== state.solution[i]) return;
+            }
+            // Tüm kareler hatasız tamamlandı!
+            if (isFirebaseConnected) {
+                db.ref('rooms/' + state.roomCode).update({
+                    status: 'finished',
+                    winner: state.username
+                });
+            }
+            handleMatchEnd(true, state.username);
+        }
+
+        function handleMatchEnd(didIWin, winnerName) {
+            if (state.matchFinished) return;
+            state.matchFinished = true;
+            clearInterval(state.timerInterval);
+            clearInterval(state.botInterval);
+
+            // Skoru kalıcı olarak +1 artır
+            incrementWinnerScore(winnerName);
+
+            // Kazanan Ödülü Tanımla
+            const rewardBox = document.getElementById('reward-box');
+            if (didIWin) {
+                document.getElementById('result-badge').textContent = "ZAFER!";
+                document.getElementById('result-badge').className = "inline-block bg-emerald-500/20 text-emerald-400 text-xs font-black px-3 py-1 rounded-full uppercase mb-2";
+                document.getElementById('result-title').textContent = "TEBRİKLER, KAZANDIN!";
+                document.getElementById('result-subtitle').textContent = "Sudokuyu hatasız ilk tamamlayan sen oldun.";
+                
+                // Rastgele 1 Joker Ödülü Ver
+                const giveReveal = Math.random() > 0.5;
+                if (giveReveal) {
+                    state.jokers.reveal += 1;
+                    document.getElementById('reward-text').textContent = "+1 Kare Aç Jokeri Kazandın!";
+                } else {
+                    state.jokers.check += 1;
+                    document.getElementById('reward-text').textContent = "+1 Hata Tara Jokeri Kazandın!";
+                }
+                updateInventoryUI();
+                rewardBox.classList.remove('hidden');
+            } else {
+                document.getElementById('result-badge').textContent = "MAÇ BİTTİ";
+                document.getElementById('result-badge').className = "inline-block bg-rose-500/20 text-rose-400 text-xs font-black px-3 py-1 rounded-full uppercase mb-2";
+                document.getElementById('result-title').textContent = `${winnerName} KAZANDI!`;
+                document.getElementById('result-subtitle').textContent = "Rakibin bulmacayı senden önce tamamladı.";
+                rewardBox.classList.add('hidden');
+            }
+
+            // Sonuç Modalı Skor ve Süre Bilgileri
+            document.getElementById('res-p1-name').textContent = document.getElementById('lobby-p1-name').textContent;
+            document.getElementById('res-p2-name').textContent = document.getElementById('lobby-p2-name').textContent;
+            document.getElementById('res-p1-score').textContent = state.scores.p1;
+            document.getElementById('res-p2-score').textContent = state.scores.p2;
+            document.getElementById('res-duration').textContent = document.getElementById('game-timer').textContent;
+
+            document.getElementById('screen-result').classList.remove('hidden');
+        }
+
+        function returnToLobby() {
+            document.getElementById('screen-result').classList.add('hidden');
+            if (isFirebaseConnected && state.isHost) {
+                db.ref('rooms/' + state.roomCode).update({ status: 'lobby', winner: null });
+            }
+            openLobbyUI();
+        }
+
+        // Klavye Desteği (Bilgisayardan test ederken kolaylık sağlar)
+        document.addEventListener('keydown', (e) => {
+            if (document.getElementById('screen-game').classList.contains('hidden')) return;
+            if (e.key >= '1' && e.key <= '9') inputNumber(parseInt(e.key));
+            if (e.key === 'Backspace' || e.key === 'Delete') eraseCell();
+        });
+
+        // Ekran Geçiş ve Bildirim Yardımcıları
+        function switchScreen(screenId) {
+            ['screen-home', 'screen-lobby', 'screen-game'].forEach(id => {
+                document.getElementById(id).classList.add('hidden');
+                document.getElementById(id).classList.remove('flex');
+            });
+            const target = document.getElementById(screenId);
+            target.classList.remove('hidden');
+            target.classList.add('flex');
+        }
+
+        function showToast(msg, type = 'info') {
+            const box = document.getElementById('toast-box');
+            box.textContent = msg;
+            box.className = "fixed top-4 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-xl font-bold text-xs shadow-2xl border transition-all duration-300 text-center max-w-[90vw]";
+            
+            if (type === 'error') box.classList.add('bg-rose-950', 'border-rose-500', 'text-rose-200');
+            else if (type === 'success') box.classList.add('bg-emerald-950', 'border-emerald-500', 'text-emerald-200');
+            else box.classList.add('bg-slate-800', 'border-sky-400', 'text-sky-200');
+
+            box.classList.remove('hidden');
+            clearTimeout(window.toastTimer);
+            window.toastTimer = setTimeout(() => box.classList.add('hidden'), 3000);
+        }
+    </script>
+</body>
+</html>
+```
