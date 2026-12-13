@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Sudoku Düello — 2 Oyuncu</title>
+  <title>Sudoku Düello</title>
   <style>
     :root {
       --bg: #0f172a;
       --panel: #1e293b;
-      --panel-2: #273549;
+      --panel-2: #0b1220;
       --text: #f8fafc;
       --muted: #94a3b8;
       --accent: #38bdf8;
@@ -19,936 +19,1084 @@
       --cell-fixed: #182234;
       --cell-selected: #1d4ed8;
       --cell-peer: #1e3a5f;
+      --cell-same: #0e7490;
     }
 
-    * {
-      box-sizing: border-box;
-      -webkit-tap-highlight-color: transparent;
-      user-select: none;
-    }
-
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
       margin: 0;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
-      min-height: 100dvh;
+      min-height: 100vh;
       display: flex;
-      justify-content: center;
+      flex-direction: column;
+      align-items: center;
       padding: 12px;
     }
 
     .app {
       width: 100%;
-      max-width: 520px;
+      max-width: 540px;
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 10px;
     }
+
+    .topbar {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .title-wrap h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      letter-spacing: 0.3px;
+    }
+
+    .title-wrap small {
+      color: var(--muted);
+      font-size: 0.78rem;
+    }
+
+    .btn {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 12px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn:active { transform: scale(0.98); }
+    .btn.primary { background: var(--accent); color: #062033; border-color: var(--accent); }
+    .btn.success { background: var(--accent-2); color: #052210; border-color: var(--accent-2); }
+    .btn.warn { background: var(--warn); color: #241502; border-color: var(--warn); }
+    .btn.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
     .card {
       background: var(--panel);
       border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 14px;
+      border-radius: 12px;
+      padding: 12px;
     }
 
-    h1 {
-      margin: 0 0 4px 0;
-      font-size: 1.25rem;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
       gap: 8px;
     }
 
-    .badge {
-      font-size: 0.75rem;
-      padding: 4px 8px;
-      border-radius: 999px;
-      background: var(--panel-2);
-      color: var(--accent);
-      border: 1px solid var(--border);
-      font-weight: 600;
-    }
-
-    .sub {
-      color: var(--muted);
-      font-size: 0.85rem;
-      margin: 0;
-    }
-
-    .row {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      align-items: center;
-    }
-
-    .col {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    input, select, button {
-      font-family: inherit;
-      font-size: 0.95rem;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      outline: none;
-    }
-
-    input, select {
-      background: var(--bg);
-      color: var(--text);
-      padding: 10px 12px;
-      flex: 1;
-      min-width: 110px;
-    }
-
-    input:focus, select:focus {
-      border-color: var(--accent);
-    }
-
-    button {
+    .input, .select {
+      width: 100%;
       background: var(--panel-2);
       color: var(--text);
-      padding: 10px 14px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: transform 0.08s ease, background 0.15s ease, opacity 0.15s ease;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 10px;
+      font-size: 0.92rem;
     }
 
-    button:active {
-      transform: scale(0.97);
-    }
-
-    button.primary {
-      background: var(--accent);
-      color: #082f49;
-      border-color: var(--accent);
-    }
-
-    button.success {
-      background: var(--accent-2);
-      color: #052e16;
-      border-color: var(--accent-2);
-    }
-
-    button.warn {
-      background: rgba(245, 158, 11, 0.16);
-      color: #fcd34d;
-      border-color: rgba(245, 158, 11, 0.45);
-    }
-
-    button.active-mode {
-      background: var(--accent);
-      color: #082f49;
-      border-color: var(--accent);
-    }
-
-    .stats-grid {
+    .hud {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
-      gap: 8px;
+      gap: 6px;
       text-align: center;
     }
 
-    .stat-box {
-      background: var(--bg);
+    .hud-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 6px 4px;
+    }
+
+    .hud-box span { display: block; font-size: 0.7rem; color: var(--muted); }
+    .hud-box strong { font-size: 0.98rem; }
+
+    .crit-banner {
+      display: none;
+      background: rgba(245, 158, 11, 0.18);
+      border: 1px solid var(--warn);
+      color: #fde68a;
+      border-radius: 9px;
+      padding: 7px 10px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      text-align: center;
+    }
+
+    .crit-banner.active { display: block; }
+
+    .attack-alert {
+      display: none;
+      background: rgba(239, 68, 68, 0.2);
+      border: 1px solid var(--danger);
+      color: #fecaca;
+      border-radius: 9px;
+      padding: 7px 10px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      text-align: center;
+    }
+
+    .attack-alert.active { display: block; }
+
+    .opp-panel {
+      background: var(--panel-2);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 8px 6px;
+      padding: 8px 10px;
+      margin: 8px 0;
     }
 
-    .stat-label {
-      font-size: 0.7rem;
-      color: var(--muted);
-    }
-
-    .stat-val {
-      font-size: 1rem;
-      font-weight: 700;
-      margin-top: 2px;
-    }
-
-    .duel-bar {
+    .duel-row {
       display: grid;
-      grid-template-columns: 1.15fr 0.85fr;
+      grid-template-columns: 1.35fr 0.65fr;
       gap: 10px;
       align-items: center;
     }
 
-    .player-card {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 8px 10px;
-    }
-
-    .player-top {
-      display: flex;
-      justify-content: space-between;
-      font-size: 0.82rem;
-      font-weight: 700;
-      margin-bottom: 6px;
-    }
-
     .progress-track {
-      height: 8px;
-      background: var(--panel-2);
+      width: 100%;
+      height: 10px;
+      background: #0f172a;
       border-radius: 999px;
       overflow: hidden;
+      margin-top: 5px;
+      border: 1px solid var(--border);
     }
 
     .progress-fill {
       height: 100%;
       width: 0%;
+      background: var(--accent-2);
       transition: width 0.25s ease;
     }
 
-    .my-fill { background: var(--accent-2); }
-    .opp-fill { background: var(--warn); }
-
-    .minimap-wrap {
+    .opp-grids {
       display: flex;
-      flex-direction: column;
+      gap: 8px;
       align-items: center;
-      gap: 4px;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 8px;
+      justify-content: flex-end;
     }
 
-    .minimap-title {
-      font-size: 0.72rem;
-      color: var(--muted);
-      font-weight: 600;
-    }
-
-    .minimap {
+    .mini-map, .opp-live-map {
       display: grid;
       grid-template-columns: repeat(9, 1fr);
-      width: 99px;
-      height: 99px;
-      border: 1px solid #475569;
-      background: #0b1120;
+      gap: 1px;
+      background: var(--border);
+      padding: 2px;
+      border-radius: 6px;
+      aspect-ratio: 1 / 1;
+      width: 78px;
     }
 
-    .mini-cell {
-      border: 0.5px solid rgba(148, 163, 184, 0.14);
+    .mini-cell, .opp-live-cell {
+      background: #0f172a;
+      width: 100%;
+      height: 100%;
     }
 
-    .mini-cell.opp-filled {
-      background: var(--warn);
-    }
-
-    .mini-cell.opp-fixed {
-      background: rgba(148, 163, 184, 0.25);
-    }
+    .mini-cell.done { background: var(--accent); }
+    .opp-live-cell.filled { background: #38bdf8; }
+    .opp-live-cell.fixed { background: #475569; }
+    .opp-live-cell.wrong { background: #ef4444; }
 
     .board-wrap {
-      display: flex;
-      justify-content: center;
+      position: relative;
+    }
+
+    .board-wrap.scramble .keypad {
+      filter: blur(1px);
+      border: 1px solid var(--danger);
+      border-radius: 10px;
     }
 
     .board {
       display: grid;
       grid-template-columns: repeat(9, 1fr);
-      width: 100%;
-      max-width: 450px;
-      aspect-ratio: 1 / 1;
-      border: 2px solid #cbd5e1;
-      border-radius: 10px;
+      background: var(--border);
+      border: 2px solid var(--text);
+      border-radius: 8px;
       overflow: hidden;
-      background: var(--bg);
+      aspect-ratio: 1 / 1;
     }
 
     .cell {
-      position: relative;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid #243247;
       display: flex;
       align-items: center;
       justify-content: center;
       font-size: clamp(1rem, 4.4vw, 1.45rem);
       font-weight: 700;
-      border-right: 1px solid #334155;
-      border-bottom: 1px solid #334155;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .cell.fixed { background: var(--cell-fixed); color: #e2e8f0; }
+    .cell.peer { background: var(--cell-peer); }
+    .cell.same { background: var(--cell-same); color: #fff; }
+    .cell.selected { background: var(--cell-selected); color: #fff; outline: 2px solid var(--accent); z-index: 2; }
+    .cell.wrong { background: rgba(239, 68, 68, 0.35); color: #fecaca; }
+
+    .cell.b-right { border-right: 2px solid #94a3b8; }
+    .cell.b-bottom { border-bottom: 2px solid #94a3b8; }
+
+    .actions-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .keypad {
+      display: grid;
+      grid-template-columns: repeat(9, 1fr);
+      gap: 5px;
+      margin-top: 8px;
+    }
+
+    .key-btn {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 2px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-weight: 700;
+    }
+
+    .key-btn .num { font-size: 1.05rem; line-height: 1.1; }
+    .key-btn .rem { font-size: 0.68rem; color: var(--muted); margin-top: 2px; }
+    .key-btn.done { opacity: 0.35; }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      width: 100%;
+      max-width: 460px;
+      max-height: 88vh;
+      overflow-y: auto;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .setting-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
+    .setting-item strong { display: block; font-size: 0.9rem; }
+    .setting-item small { display: block; font-size: 0.76rem; color: var(--muted); }
+
+    .switch {
+      position: relative;
+      width: 46px;
+      height: 26px;
+      flex-shrink: 0;
+    }
+
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute;
+      inset: 0;
+      background: #475569;
+      border-radius: 999px;
+      transition: 0.2s;
       cursor: pointer;
     }
 
-    .cell:nth-child(9n) { border-right: none; }
-    .cell:nth-child(n+73) { border-bottom: none; }
-    .cell:nth-child(3n) { border-right: 2px solid #94a3b8; }
-    .cell:nth-child(9n) { border-right: none; }
-    .cell.box-bottom { border-bottom: 2px solid #94a3b8; }
-
-    .cell.fixed {
-      background: var(--cell-fixed);
-      color: #e2e8f0;
+    .slider:before {
+      content: "";
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      left: 3px;
+      top: 3px;
+      background: #fff;
+      border-radius: 50%;
+      transition: 0.2s;
     }
 
-    .cell.peer {
-      background: var(--cell-peer);
-    }
+    .switch input:checked + .slider { background: var(--accent-2); }
+    .switch input:checked + .slider:before { transform: translateX(20px); }
 
-    .cell.selected {
-      background: var(--cell-selected);
-      color: #ffffff;
-    }
-
-    .cell.user-val {
-      color: #7dd3fc;
-    }
-
-    .cell.wrong {
-      background: rgba(239, 68, 68, 0.26);
-      color: #fca5a5;
-    }
-
-    .notes {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      width: 100%;
-      height: 100%;
-      padding: 2px;
-      font-size: 0.56rem;
-      line-height: 1;
+    .status-line {
+      font-size: 0.82rem;
       color: var(--muted);
-      font-weight: 500;
-    }
-
-    .notes span {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .numpad {
-      display: grid;
-      grid-template-columns: repeat(9, 1fr);
-      gap: 6px;
-    }
-
-    .num-btn {
-      padding: 10px 0;
-      font-size: 1.05rem;
-      font-weight: 700;
-      background: var(--panel-2);
-    }
-
-    .status-msg {
-      font-size: 0.85rem;
-      color: #bae6fd;
-      min-height: 20px;
-    }
-
-    .hidden {
-      display: none !important;
-    }
-
-    .winner-banner {
-      background: rgba(34, 197, 94, 0.15);
-      border: 1px solid rgba(34, 197, 94, 0.45);
-      color: #86efac;
-      padding: 10px 12px;
-      border-radius: 10px;
-      font-weight: 700;
-      font-size: 0.92rem;
+      text-align: center;
     }
   </style>
 </head>
 <body>
   <div class="app">
-    <div class="card">
-      <h1>
-        <span>Sudoku Düello</span>
-        <span class="badge" id="connBadge">Bağlanıyor...</span>
-      </h1>
-      <p class="sub">İki telefondan aynı oda koduyla girin; rakibinizi canlı haritada görün.</p>
+    <div class="topbar">
+      <div class="title-wrap">
+        <h1>Sudoku Düello</h1>
+        <small id="roomInfo">Bağlantı bekleniyor</small>
+      </div>
+      <div style="display:flex; gap:6px;">
+        <button class="btn" id="btnStats">İstatistik</button>
+        <button class="btn primary" id="btnSettings">Ayarlar</button>
+      </div>
     </div>
 
-    <div class="card col" id="lobbyCard">
-      <div class="row">
-        <input type="text" id="playerName" placeholder="Adınız (örn. Metin)" maxlength="16" />
-        <select id="difficultySelect">
-          <option value="easy">Kolay Seviye</option>
-          <option value="medium" selected>Orta Seviye</option>
-          <option value="hard">Zor Seviye</option>
+    <!-- Oda / Giriş Alanı -->
+    <div class="card" id="lobbyCard">
+      <div class="grid-2" style="margin-bottom:8px;">
+        <input class="input" id="playerName" placeholder="Oyuncu adınız" maxlength="16" />
+        <select class="select" id="difficulty">
+          <option value="easy">Kolay</option>
+          <option value="medium" selected>Orta</option>
+          <option value="hard">Zor</option>
         </select>
       </div>
-      <div class="row">
-        <button class="primary" id="createRoomBtn" style="flex:1;">Yeni Oda Kur</button>
-        <input type="text" id="roomCodeInput" placeholder="Oda Kodu" maxlength="6" style="text-transform:uppercase; max-width:130px;" />
-        <button class="success" id="joinRoomBtn">Odaya Katıl</button>
+      <div class="grid-2" style="margin-bottom:8px;">
+        <button class="btn success" id="btnCreateRoom">Yeni Oda Kur</button>
+        <div style="display:flex; gap:6px;">
+          <input class="input" id="roomCodeInput" placeholder="ODA KODU" maxlength="6" style="text-transform:uppercase;" />
+          <button class="btn primary" id="btnJoinRoom">Katıl</button>
+        </div>
       </div>
-      <div class="status-msg" id="lobbyStatus"></div>
+      <div class="status-line" id="lobbyStatus">Yeni oda kurun veya mevcut oda koduyla katılın.</div>
     </div>
 
-    <div class="card col hidden" id="gameCard">
-      <div class="row" style="justify-content: space-between;">
-        <div>
-          <strong>Oda: <span id="activeRoomCode" style="color:var(--accent);">----</span></strong>
-          <span class="sub" id="activeDiffText">• Orta</span>
-        </div>
-        <div class="row">
-          <button id="newRoundBtn" class="warn" style="padding:7px 10px; font-size:0.82rem;">Yeni Tahta</button>
-          <button id="leaveRoomBtn" style="padding:7px 10px; font-size:0.82rem;">Çık</button>
-        </div>
+    <!-- Aktif Oyun Alanı -->
+    <div class="card" id="gameCard" style="display:none;">
+      <div class="hud" style="margin-bottom:8px;">
+        <div class="hud-box"><span>SKOR</span><strong id="hudScore">0</strong></div>
+        <div class="hud-box"><span>HATA</span><strong id="hudMistakes">0</strong></div>
+        <div class="hud-box"><span>KALAN</span><strong id="hudLeft">0</strong></div>
+        <div class="hud-box"><span>ODA SKORU</span><strong id="hudSeries">0 - 0</strong></div>
       </div>
 
-      <div id="winnerBanner" class="winner-banner hidden"></div>
+      <div class="crit-banner" id="critBanner">KRİTİK AN: Son 10 hücre kaldı!</div>
+      <div class="attack-alert" id="attackAlert">Rakip baskı jokeri gönderdi!</div>
 
-      <div class="stats-grid">
-        <div class="stat-box">
-          <div class="stat-label">Skor</div>
-          <div class="stat-val" id="scoreVal">0</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-label">Joker</div>
-          <div class="stat-val" id="hintVal">3</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-label">Hata</div>
-          <div class="stat-val" id="errVal">0/5</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-label">Süre</div>
-          <div class="stat-val" id="timeVal">00:00</div>
-        </div>
-      </div>
-
-      <div class="duel-bar">
-        <div class="col">
-          <div class="player-card">
-            <div class="player-top">
-              <span id="myLabel">Siz</span>
-              <span id="myPct">0%</span>
+      <!-- Rakip Harita Paneli (Korundu) -->
+      <div class="opp-panel">
+        <div class="duel-row">
+          <div>
+            <div style="display:flex; justify-content:space-between; font-size:0.84rem;">
+              <strong id="oppName">Rakip Bekleniyor</strong>
+              <span id="oppPct">%0</span>
             </div>
             <div class="progress-track">
-              <div class="progress-fill my-fill" id="myBar"></div>
+              <div class="progress-fill" id="oppBar"></div>
             </div>
           </div>
-          <div class="player-card">
-            <div class="player-top">
-              <span id="oppLabel">Rakip bekleniyor...</span>
-              <span id="oppPct">0%</span>
+          <div class="opp-grids">
+            <div title="Rakip İlerleme Haritası">
+              <div style="font-size:0.65rem; color:var(--muted); text-align:center; margin-bottom:2px;">İlerleme</div>
+              <div class="mini-map" id="miniMap"></div>
             </div>
-            <div class="progress-track">
-              <div class="progress-fill opp-fill" id="oppBar"></div>
+            <div title="Rakip Tahta Haritası">
+              <div style="font-size:0.65rem; color:var(--muted); text-align:center; margin-bottom:2px;">Rakip Tahta</div>
+              <div class="opp-live-map" id="oppLiveMap"></div>
             </div>
           </div>
         </div>
-
-        <div class="minimap-wrap">
-          <div class="minimap-title">Rakip Haritası</div>
-          <div class="minimap" id="miniMap"></div>
-        </div>
       </div>
 
-      <div class="board-wrap">
+      <div class="board-wrap" id="boardWrap">
         <div class="board" id="board"></div>
+
+        <div class="actions-bar">
+          <button class="btn" id="btnHint">İpucu Jokeri (<span id="hintCount">2</span>)</button>
+          <button class="btn warn" id="btnAttack">Baskı Jokeri (<span id="attackCount">1</span>)</button>
+          <button class="btn" id="btnClear">Temizle</button>
+        </div>
+
+        <div class="keypad" id="keypad"></div>
       </div>
 
-      <div class="row">
-        <button id="noteModeBtn" style="flex:1;">Not Modu: Kapalı</button>
-        <button id="hintBtn" class="warn" style="flex:1;">Joker (İpucu)</button>
-        <button id="eraseBtn" style="flex:1;">Sil</button>
+      <div id="matchEndBox" style="display:none; margin-top:10px; text-align:center;">
+        <p id="matchResultText" style="margin:0 0 8px 0; font-weight:700;"></p>
+        <button class="btn success" id="btnRematch" style="width:100%;">Rövanş / Yeni Maç</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ayarlar Menüsü -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2 style="margin:0; font-size:1.05rem;">Oyun Ayarları</h2>
+        <button class="btn" id="closeSettings">Kapat</button>
       </div>
 
-      <div class="numpad" id="numpad"></div>
-      <div class="status-msg" id="gameStatus"></div>
+      <div class="setting-item">
+        <div>
+          <strong>Ses Efekti</strong>
+          <small>Doğru hamle, hata, baskı ve bitiş sesleri</small>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="optSound" />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="setting-item">
+        <div>
+          <strong>Aynı Rakam Vurgusu ve Kalan Adet Sayacı</strong>
+          <small>Eşleşen rakamları vurgula ve 1-9 kalan adedi göster</small>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="optHighlight" />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="setting-item">
+        <div>
+          <strong>Yerel / Oda Bazlı İstatistik ve Galibiyet Sayacı</strong>
+          <small>Cihaz istatistiklerini ve oda içi skor tablosunu tut</small>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="optStats" />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="setting-item">
+        <div>
+          <strong>Hata Cezası</strong>
+          <small>Hatalı girişte puan düşüşü uygula</small>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="optPenalty" />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="setting-item">
+        <div>
+          <strong>Rövanş ve Tek Tuşla Yeni Maç</strong>
+          <small>Maç sonu tek tuşla yeni tur başlatma butonunu göster</small>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="optRematch" />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="setting-item">
+        <div>
+          <strong>Kritik An / Son 10 Hücre Uyarısı</strong>
+          <small>Kalan hücre 10 ve altına inince kritik uyarı ver</small>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="optCritical" />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="setting-item">
+        <div>
+          <strong>Rakibe Özel Saldırı / Baskı Jokerleri</strong>
+          <small>Rakibe anlık baskı etkisi gönderme jokerini aktif et</small>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="optAttack" />
+          <span class="slider"></span>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- İstatistik Menüsü -->
+  <div class="modal-backdrop" id="statsModal">
+    <div class="modal">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2 style="margin:0; font-size:1.05rem;">İstatistik & Galibiyet Sayacı</h2>
+        <button class="btn" id="closeStats">Kapat</button>
+      </div>
+      <div id="statsBody" style="font-size:0.9rem; line-height:1.6;"></div>
+      <button class="btn danger" id="btnResetStats">İstatistikleri Sıfırla</button>
     </div>
   </div>
 
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getDatabase, ref, set, update, onValue, get } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, set, update, onValue, push } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
     const firebaseConfig = {
-      apiKey: "AIzaSyCUFNwWBWIExJXmAcG9OfE4o-TOzucaxtI",
+      apiKey: "AIzaSyDummyKeyReplaceIfNeeded",
       authDomain: "sudoku-d63cb.firebaseapp.com",
       databaseURL: "https://sudoku-d63cb-default-rtdb.firebaseio.com",
       projectId: "sudoku-d63cb",
-      storageBucket: "sudoku-d63cb.firebasestorage.app",
-      messagingSenderId: "599157361940",
-      appId: "1:599157361940:web:fefef16cc964cc87460601",
-      measurementId: "G-BCJ7FHK28T"
+      storageBucket: "sudoku-d63cb.appspot.com",
+      messagingSenderId: "000000000000",
+      appId: "1:000000000000:web:sudoku"
     };
 
     const app = initializeApp(firebaseConfig);
     const db = getDatabase(app);
 
-    const playerId = "p_" + Math.random().toString(36).slice(2, 9);
-    let currentRoom = null;
-    let unsubscribeRoom = null;
-
-    let puzzle = [];
-    let solution = [];
-    let grid = [];
-    let notes = Array.from({ length: 81 }, () => []);
-    let selectedIdx = 0;
-    let noteMode = false;
-    let score = 0;
-    let hintsLeft = 3;
-    let errors = 0;
-    const maxErrors = 5;
-    let seconds = 0;
-    let timerInterval = null;
-    let finished = false;
-    let latestRoomData = null;
-
-    const el = {
-      connBadge: document.getElementById("connBadge"),
-      lobbyCard: document.getElementById("lobbyCard"),
-      gameCard: document.getElementById("gameCard"),
-      playerName: document.getElementById("playerName"),
-      difficultySelect: document.getElementById("difficultySelect"),
-      createRoomBtn: document.getElementById("createRoomBtn"),
-      roomCodeInput: document.getElementById("roomCodeInput"),
-      joinRoomBtn: document.getElementById("joinRoomBtn"),
-      lobbyStatus: document.getElementById("lobbyStatus"),
-      activeRoomCode: document.getElementById("activeRoomCode"),
-      activeDiffText: document.getElementById("activeDiffText"),
-      newRoundBtn: document.getElementById("newRoundBtn"),
-      leaveRoomBtn: document.getElementById("leaveRoomBtn"),
-      winnerBanner: document.getElementById("winnerBanner"),
-      scoreVal: document.getElementById("scoreVal"),
-      hintVal: document.getElementById("hintVal"),
-      errVal: document.getElementById("errVal"),
-      timeVal: document.getElementById("timeVal"),
-      myLabel: document.getElementById("myLabel"),
-      myPct: document.getElementById("myPct"),
-      myBar: document.getElementById("myBar"),
-      oppLabel: document.getElementById("oppLabel"),
-      oppPct: document.getElementById("oppPct"),
-      oppBar: document.getElementById("oppBar"),
-      miniMap: document.getElementById("miniMap"),
-      board: document.getElementById("board"),
-      noteModeBtn: document.getElementById("noteModeBtn"),
-      hintBtn: document.getElementById("hintBtn"),
-      eraseBtn: document.getElementById("eraseBtn"),
-      numpad: document.getElementById("numpad"),
-      gameStatus: document.getElementById("gameStatus")
+    const DEFAULT_SETTINGS = {
+      sound: true,
+      highlight: true,
+      stats: true,
+      penalty: true,
+      rematch: true,
+      critical: true,
+      attack: true
     };
 
-    el.connBadge.textContent = "Hazır";
+    const DEFAULT_STATS = {
+      wins: 0,
+      losses: 0,
+      games: 0,
+      bestScore: 0
+    };
 
-    // Sudoku üretici
-    function shuffle(arr) {
-      const a = arr.slice();
-      for (let i = a.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [a[i], a[j]] = [a[j], a[i]];
+    let settings = loadJson("sudoku_duello_settings_v1", DEFAULT_SETTINGS);
+    let localStats = loadJson("sudoku_duello_stats_v1", DEFAULT_STATS);
+
+    const playerId = "p_" + Math.random().toString(36).slice(2, 9);
+    let roomId = null;
+    let isHost = false;
+    let puzzle = [];
+    let solution = [];
+    let currentBoard = [];
+    let selectedIdx = null;
+    let score = 0;
+    let mistakes = 0;
+    let hintsLeft = 2;
+    let attacksLeft = 1;
+    let matchFinished = false;
+    let roomWins = { p1: 0, p2: 0 };
+    let lastAttackTs = 0;
+    let lastRematchSeed = null;
+
+    let audioCtx = null;
+    function playTone(freq, duration = 0.12, type = "sine") {
+      if (!settings.sound) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (_) {}
+    }
+
+    function loadJson(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? { ...fallback, ...JSON.parse(raw) } : { ...fallback };
+      } catch (_) {
+        return { ...fallback };
       }
-      return a;
     }
 
-    function isValid(board, row, col, num) {
-      for (let i = 0; i < 9; i++) {
-        if (board[row * 9 + i] === num) return false;
-        if (board[i * 9 + col] === num) return false;
+    function saveJson(key, val) {
+      try { localStorage.setItem(key, JSON.stringify(val)); } catch (_) {}
+    }
+
+    function generateSudoku(diff) {
+      const base = [
+        [5,3,4,6,7,8,9,1,2],
+        [6,7,2,1,9,5,3,4,8],
+        [1,9,8,3,4,2,5,6,7],
+        [8,5,9,7,6,1,4,2,3],
+        [4,2,6,8,5,3,7,9,1],
+        [7,1,3,9,2,4,8,5,6],
+        [9,6,1,5,3,7,2,8,4],
+        [2,8,7,4,1,9,6,3,5],
+        [3,4,5,2,8,6,1,7,9]
+      ];
+      const nums = [1,2,3,4,5,6,7,8,9].sort(() => Math.random() - 0.5);
+      const map = {};
+      [1,2,3,4,5,6,7,8,9].forEach((n, i) => map[n] = nums[i]);
+      const sol = base.flat().map(n => map[n]);
+
+      const removeCount = diff === "easy" ? 36 : diff === "hard" ? 54 : 45;
+      const puz = [...sol];
+      const idxs = [...Array(81).keys()].sort(() => Math.random() - 0.5);
+      for (let i = 0; i < removeCount; i++) puz[idxs[i]] = 0;
+      return { puz, sol };
+    }
+
+    function syncSettingsUI() {
+      document.getElementById("optSound").checked = settings.sound;
+      document.getElementById("optHighlight").checked = settings.highlight;
+      document.getElementById("optStats").checked = settings.stats;
+      document.getElementById("optPenalty").checked = settings.penalty;
+      document.getElementById("optRematch").checked = settings.rematch;
+      document.getElementById("optCritical").checked = settings.critical;
+      document.getElementById("optAttack").checked = settings.attack;
+
+      document.getElementById("btnAttack").style.display = settings.attack ? "inline-block" : "none";
+      if (!settings.critical) document.getElementById("critBanner").classList.remove("active");
+      if (!settings.rematch) document.getElementById("matchEndBox").style.display = "none";
+
+      renderBoard();
+      renderKeypad();
+      updateHud();
+    }
+
+    ["optSound","optHighlight","optStats","optPenalty","optRematch","optCritical","optAttack"].forEach(id => {
+      document.getElementById(id).addEventListener("change", (e) => {
+        const key = id.replace("opt", "").toLowerCase();
+        settings[key] = e.target.checked;
+        saveJson("sudoku_duello_settings_v1", settings);
+        syncSettingsUI();
+      });
+    });
+
+    document.getElementById("btnSettings").onclick = () => document.getElementById("settingsModal").classList.add("open");
+    document.getElementById("closeSettings").onclick = () => document.getElementById("settingsModal").classList.remove("open");
+
+    document.getElementById("btnStats").onclick = () => {
+      const body = document.getElementById("statsBody");
+      if (!settings.stats) {
+        body.innerHTML = "İstatistik ve Galibiyet Sayacı ayarı şu an <strong>Kapalı</strong>. Ayarlar menüsünden açabilirsiniz.";
+      } else {
+        body.innerHTML = `
+          <div>Toplam Maç: <strong>${localStats.games}</strong></div>
+          <div>Galibiyet: <strong>${localStats.wins}</strong> | Mağlubiyet: <strong>${localStats.losses}</strong></div>
+          <div>En Yüksek Skor: <strong>${localStats.bestScore}</strong></div>
+          <div>Aktif Oda Galibiyet Skoru: <strong>${roomWins.p1} - ${roomWins.p2}</strong></div>
+        `;
       }
-      const br = Math.floor(row / 3) * 3;
-      const bc = Math.floor(col / 3) * 3;
-      for (let r = br; r < br + 3; r++) {
-        for (let c = bc; c < bc + 3; c++) {
-          if (board[r * 9 + c] === num) return false;
-        }
-      }
-      return true;
+      document.getElementById("statsModal").classList.add("open");
+    };
+    document.getElementById("closeStats").onclick = () => document.getElementById("statsModal").classList.remove("open");
+    document.getElementById("btnResetStats").onclick = () => {
+      localStats = { ...DEFAULT_STATS };
+      saveJson("sudoku_duello_stats_v1", localStats);
+      document.getElementById("btnStats").click();
+    };
+
+    const miniMapEl = document.getElementById("miniMap");
+    const oppLiveMapEl = document.getElementById("oppLiveMap");
+    for (let i = 0; i < 81; i++) {
+      const d1 = document.createElement("div");
+      d1.className = "mini-cell";
+      d1.id = "mini_" + i;
+      miniMapEl.appendChild(d1);
+
+      const d2 = document.createElement("div");
+      d2.className = "opp-live-cell";
+      d2.id = "opplive_" + i;
+      oppLiveMapEl.appendChild(d2);
     }
 
-    function solveSudoku(board) {
-      const empty = board.findIndex(v => v === 0);
-      if (empty === -1) return true;
-      const r = Math.floor(empty / 9);
-      const c = empty % 9;
-      for (const num of shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9])) {
-        if (isValid(board, r, c, num)) {
-          board[empty] = num;
-          if (solveSudoku(board)) return true;
-          board[empty] = 0;
-        }
-      }
-      return false;
-    }
-
-    function generateBoard(difficulty) {
-      const full = Array(81).fill(0);
-      solveSudoku(full);
-      const removeMap = { easy: 36, medium: 46, hard: 54 };
-      const toRemove = removeMap[difficulty] || 46;
-      const puz = full.slice();
-      for (const idx of shuffle([...Array(81).keys()]).slice(0, toRemove)) {
-        puz[idx] = 0;
-      }
-      return { puzzle: puz, solution: full };
-    }
-
-    function diffLabel(d) {
-      return d === "easy" ? "Kolay" : d === "hard" ? "Zor" : "Orta";
-    }
-
-    function formatTime(sec) {
-      const m = String(Math.floor(sec / 60)).padStart(2, "0");
-      const s = String(sec % 60).padStart(2, "0");
-      return `${m}:${s}`;
-    }
-
-    function startTimer() {
-      clearInterval(timerInterval);
-      timerInterval = setInterval(() => {
-        if (!finished) {
-          seconds++;
-          el.timeVal.textContent = formatTime(seconds);
-        }
-      }, 1000);
-    }
-
-    function buildUI() {
-      el.board.innerHTML = "";
+    function updateOpponentMaps(oppBoard) {
+      if (!Array.isArray(oppBoard) || oppBoard.length !== 81) return;
+      let filled = 0;
       for (let i = 0; i < 81; i++) {
-        const cell = document.createElement("div");
-        cell.className = "cell";
-        const r = Math.floor(i / 9);
-        if (r === 2 || r === 5) cell.classList.add("box-bottom");
-        cell.addEventListener("click", () => {
-          selectedIdx = i;
-          renderBoard();
-        });
-        el.board.appendChild(cell);
-      }
+        const val = oppBoard[i] || 0;
+        const done = val !== 0;
+        if (done) filled++;
 
-      el.miniMap.innerHTML = "";
-      for (let i = 0; i < 81; i++) {
-        const mCell = document.createElement("div");
-        mCell.className = "mini-cell";
-        el.miniMap.appendChild(mCell);
-      }
+        const miniEl = document.getElementById("mini_" + i);
+        miniEl.classList.toggle("done", done);
 
-      el.numpad.innerHTML = "";
-      for (let n = 1; n <= 9; n++) {
-        const btn = document.createElement("button");
-        btn.className = "num-btn";
-        btn.textContent = n;
-        btn.addEventListener("click", () => handleNumberInput(n));
-        el.numpad.appendChild(btn);
+        const liveEl = document.getElementById("opplive_" + i);
+        liveEl.classList.remove("filled", "fixed", "wrong");
+        if (puzzle[i] !== 0) {
+          liveEl.classList.add("fixed");
+        } else if (val !== 0) {
+          if (solution[i] && val !== solution[i]) {
+            liveEl.classList.add("wrong");
+          } else {
+            liveEl.classList.add("filled");
+          }
+        }
       }
+      const pct = Math.round((filled / 81) * 100);
+      document.getElementById("oppPct").textContent = "%" + pct;
+      document.getElementById("oppBar").style.width = pct + "%";
     }
 
-    function myFilledCount(arr = grid) {
-      return arr.filter(v => v !== 0).length;
+    function getRemainingCells() {
+      let rem = 0;
+      for (let i = 0; i < 81; i++) {
+        if (currentBoard[i] !== solution[i]) rem++;
+      }
+      return rem;
+    }
+
+    function updateHud() {
+      const rem = getRemainingCells();
+      document.getElementById("hudScore").textContent = score;
+      document.getElementById("hudMistakes").textContent = mistakes;
+      document.getElementById("hudLeft").textContent = rem;
+      document.getElementById("hudSeries").textContent = settings.stats ? `${roomWins.p1} - ${roomWins.p2}` : "Kapalı";
+      document.getElementById("hintCount").textContent = hintsLeft;
+      document.getElementById("attackCount").textContent = attacksLeft;
+
+      const isCrit = settings.critical && rem > 0 && rem <= 10 && !matchFinished;
+      document.getElementById("critBanner").classList.toggle("active", isCrit);
     }
 
     function renderBoard() {
-      const selR = Math.floor(selectedIdx / 9);
-      const selC = selectedIdx % 9;
-      const selB = Math.floor(selR / 3) * 3 + Math.floor(selC / 3);
-      const selVal = grid[selectedIdx];
+      const boardEl = document.getElementById("board");
+      boardEl.innerHTML = "";
+      const selVal = selectedIdx !== null && settings.highlight ? currentBoard[selectedIdx] : 0;
+      const selR = selectedIdx !== null ? Math.floor(selectedIdx / 9) : -1;
+      const selC = selectedIdx !== null ? selectedIdx % 9 : -1;
+      const selB = selectedIdx !== null ? Math.floor(selR / 3) * 3 + Math.floor(selC / 3) : -1;
 
-      const cells = el.board.children;
       for (let i = 0; i < 81; i++) {
-        const cEl = cells[i];
         const r = Math.floor(i / 9);
         const c = i % 9;
         const b = Math.floor(r / 3) * 3 + Math.floor(c / 3);
-        const fixed = puzzle[i] !== 0;
-        const val = grid[i];
+        const val = currentBoard[i] || 0;
+        const isFixed = puzzle[i] !== 0;
 
-        cEl.className = "cell";
-        if (r === 2 || r === 5) cEl.classList.add("box-bottom");
-        if (fixed) cEl.classList.add("fixed");
-        if (i === selectedIdx) {
-          cEl.classList.add("selected");
-        } else if (r === selR || c === selC || b === selB || (selVal !== 0 && val === selVal)) {
-          cEl.classList.add("peer");
+        const cell = document.createElement("div");
+        cell.className = "cell";
+        if (isFixed) cell.classList.add("fixed");
+        if (c === 2 || c === 5) cell.classList.add("b-right");
+        if (r === 2 || r === 5) cell.classList.add("b-bottom");
+
+        if (settings.highlight && selectedIdx !== null) {
+          if (i === selectedIdx) cell.classList.add("selected");
+          else if (selVal && val === selVal) cell.classList.add("same");
+          else if (r === selR || c === selC || b === selB) cell.classList.add("peer");
+        } else if (i === selectedIdx) {
+          cell.classList.add("selected");
         }
 
-        if (!fixed && val !== 0) {
-          cEl.classList.add("user-val");
-          if (val !== solution[i]) cEl.classList.add("wrong");
+        if (!isFixed && val !== 0 && val !== solution[i]) {
+          cell.classList.add("wrong");
         }
 
-        if (val !== 0) {
-          cEl.textContent = val;
-        } else if (notes[i] && notes[i].length > 0) {
-          cEl.innerHTML = `<div class="notes">${[1,2,3,4,5,6,7,8,9].map(n => `<span>${notes[i].includes(n) ? n : ""}</span>`).join("")}</div>`;
-        } else {
-          cEl.textContent = "";
-        }
-      }
-
-      const filled = myFilledCount();
-      const pct = Math.round((filled / 81) * 100);
-      el.myPct.textContent = `${pct}%`;
-      el.myBar.style.width = `${pct}%`;
-      el.scoreVal.textContent = score;
-      el.hintVal.textContent = hintsLeft;
-      el.errVal.textContent = `${errors}/${maxErrors}`;
-    }
-
-    function renderOpponent(roomData) {
-      latestRoomData = roomData;
-      const players = roomData.players || {};
-      const oppEntry = Object.entries(players).find(([id]) => id !== playerId);
-      const miniCells = el.miniMap.children;
-
-      for (let i = 0; i < 81; i++) {
-        miniCells[i].className = "mini-cell";
-      }
-
-      if (!oppEntry) {
-        el.oppLabel.textContent = "Rakip bekleniyor...";
-        el.oppPct.textContent = "0%";
-        el.oppBar.style.width = "0%";
-        return;
-      }
-
-      const [, opp] = oppEntry;
-      const oppGrid = opp.grid || Array(81).fill(0);
-      const oppFilled = oppGrid.filter(v => v !== 0).length;
-      const oppPct = Math.round((oppFilled / 81) * 100);
-
-      el.oppLabel.textContent = `${opp.name || "Rakip"} (${opp.score || 0}p)`;
-      el.oppPct.textContent = `${oppPct}%`;
-      el.oppBar.style.width = `${oppPct}%`;
-
-      for (let i = 0; i < 81; i++) {
-        if (oppGrid[i] !== 0) {
-          miniCells[i].classList.add(puzzle[i] !== 0 ? "opp-fixed" : "opp-filled");
-        }
-      }
-
-      if (roomData.winner && roomData.winner !== playerId) {
-        finished = true;
-        el.winnerBanner.classList.remove("hidden");
-        el.winnerBanner.textContent = `Rakip (${opp.name || "Rakip"}) bulmacayı daha önce bitirdi!`;
-      }
-    }
-
-    async function syncProgress(wonNow = false) {
-      if (!currentRoom) return;
-      const updatesObj = {
-        [`players/${playerId}/grid`]: grid,
-        [`players/${playerId}/score`]: score,
-        [`players/${playerId}/errors`]: errors,
-        [`players/${playerId}/updatedAt`]: Date.now()
-      };
-      if (wonNow && latestRoomData && !latestRoomData.winner) {
-        updatesObj.winner = playerId;
-        updatesObj.winnerName = el.playerName.value.trim() || "Oyuncu";
-      }
-      await update(ref(db, `sudoku_rooms/${currentRoom}`), updatesObj);
-    }
-
-    function checkWin() {
-      const allCorrect = solution.every((val, idx) => grid[idx] === val);
-      if (allCorrect && !finished) {
-        finished = true;
-        score += 150;
-        el.scoreVal.textContent = score;
-        el.winnerBanner.classList.remove("hidden");
-        el.winnerBanner.textContent = `Tebrikler! Bulmacayı tamamladınız. Toplam Skor: ${score}`;
-        syncProgress(true);
-      }
-    }
-
-    function handleNumberInput(num) {
-      if (finished) return;
-      if (puzzle[selectedIdx] !== 0) {
-        el.gameStatus.textContent = "Sabit sayılar değiştirilemez.";
-        return;
-      }
-
-      if (noteMode) {
-        if (grid[selectedIdx] !== 0) return;
-        const arr = notes[selectedIdx] || [];
-        notes[selectedIdx] = arr.includes(num) ? arr.filter(x => x !== num) : [...arr, num];
-        renderBoard();
-        return;
-      }
-
-      notes[selectedIdx] = [];
-      if (solution[selectedIdx] === num) {
-        if (grid[selectedIdx] !== num) score += 15;
-        grid[selectedIdx] = num;
-        el.gameStatus.textContent = "Doğru hamle (+15 puan).";
-      } else {
-        grid[selectedIdx] = num;
-        errors++;
-        score = Math.max(0, score - 10);
-        el.gameStatus.textContent = "Hatalı sayı (-10 puan).";
-      }
-
-      renderBoard();
-      syncProgress(false);
-      checkWin();
-    }
-
-    el.noteModeBtn.addEventListener("click", () => {
-      noteMode = !noteMode;
-      el.noteModeBtn.textContent = `Not Modu: ${noteMode ? "Açık" : "Kapalı"}`;
-      el.noteModeBtn.classList.toggle("active-mode", noteMode);
-    });
-
-    el.eraseBtn.addEventListener("click", () => {
-      if (finished || puzzle[selectedIdx] !== 0) return;
-      grid[selectedIdx] = 0;
-      notes[selectedIdx] = [];
-      renderBoard();
-      syncProgress(false);
-    });
-
-    el.hintBtn.addEventListener("click", () => {
-      if (finished) return;
-      if (hintsLeft <= 0) {
-        el.gameStatus.textContent = "Joker hakkınız kalmadı.";
-        return;
-      }
-      const targetIdx = grid[selectedIdx] !== solution[selectedIdx] && puzzle[selectedIdx] === 0
-        ? selectedIdx
-        : grid.findIndex((v, i) => puzzle[i] === 0 && v !== solution[i]);
-
-      if (targetIdx === -1) return;
-      hintsLeft--;
-      grid[targetIdx] = solution[targetIdx];
-      notes[targetIdx] = [];
-      selectedIdx = targetIdx;
-      el.gameStatus.textContent = "Joker kullanıldı! Doğru sayı yerleştirildi.";
-      renderBoard();
-      syncProgress(false);
-      checkWin();
-    });
-
-    function initLocalRound(roomData) {
-      puzzle = roomData.puzzle.slice();
-      solution = roomData.solution.slice();
-      grid = puzzle.slice();
-      notes = Array.from({ length: 81 }, () => []);
-      selectedIdx = puzzle.findIndex(v => v === 0);
-      if (selectedIdx === -1) selectedIdx = 0;
-      score = 0;
-      hintsLeft = 3;
-      errors = 0;
-      seconds = 0;
-      finished = false;
-      el.winnerBanner.classList.add("hidden");
-      el.activeDiffText.textContent = `• ${diffLabel(roomData.difficulty)}`;
-      el.myLabel.textContent = el.playerName.value.trim() || "Siz";
-      buildUI();
-      renderBoard();
-      startTimer();
-    }
-
-    function attachRoomListener(code, isNewRound = false) {
-      if (unsubscribeRoom) unsubscribeRoom();
-      currentRoom = code;
-      el.activeRoomCode.textContent = code;
-      el.lobbyCard.classList.add("hidden");
-      el.gameCard.classList.remove("hidden");
-
-      let initialized = false;
-      const roomRef = ref(db, `sudoku_rooms/${code}`);
-      unsubscribeRoom = onValue(roomRef, (snap) => {
-        if (!snap.exists()) return;
-        const data = snap.val();
-        if (!initialized || (isNewRound && data.roundId !== latestRoomData?.roundId)) {
-          initialized = true;
-          isNewRound = false;
-          initLocalRound(data);
-        }
-        renderOpponent(data);
-      });
-    }
-
-    el.createRoomBtn.addEventListener("click", async () => {
-      const name = el.playerName.value.trim() || "Oyuncu 1";
-      const difficulty = el.difficultySelect.value;
-      const code = Math.random().toString(36).substring(2, 7).toUpperCase();
-      const gen = generateBoard(difficulty);
-
-      const roomPayload = {
-        code,
-        difficulty,
-        roundId: Date.now(),
-        puzzle: gen.puzzle,
-        solution: gen.solution,
-        winner: null,
-        players: {
-          [playerId]: {
-            name,
-            grid: gen.puzzle.slice(),
-            score: 0,
-            errors: 0
-          }
-        }
-      };
-
-      try {
-        await set(ref(db, `sudoku_rooms/${code}`), roomPayload);
-        attachRoomListener(code, true);
-      } catch (err) {
-        el.lobbyStatus.textContent = "Oda kurulamadı: " + err.message;
-      }
-    });
-
-    el.joinRoomBtn.addEventListener("click", async () => {
-      const code = el.roomCodeInput.value.trim().toUpperCase();
-      const name = el.playerName.value.trim() || "Oyuncu 2";
-      if (!code) {
-        el.lobbyStatus.textContent = "Lütfen oda kodunu girin.";
-        return;
-      }
-
-      try {
-        const snap = await get(ref(db, `sudoku_rooms/${code}`));
-        if (!snap.exists()) {
-          el.lobbyStatus.textContent = "Bu kodla açık bir oda bulunamadı.";
-          return;
-        }
-        const roomData = snap.val();
-        await set(ref(db, `sudoku_rooms/${code}/players/${playerId}`), {
-          name,
-          grid: roomData.puzzle.slice(),
-          score: 0,
-          errors: 0
-        });
-        attachRoomListener(code, true);
-      } catch (err) {
-        el.lobbyStatus.textContent = "Odaya katılınamadı: " + err.message;
-      }
-    });
-
-    el.newRoundBtn.addEventListener("click", async () => {
-      if (!currentRoom || !latestRoomData) return;
-      const gen = generateBoard(latestRoomData.difficulty || "medium");
-      const resetPlayers = {};
-      for (const [pid, p] of Object.entries(latestRoomData.players || {})) {
-        resetPlayers[pid] = {
-          name: p.name,
-          grid: gen.puzzle.slice(),
-          score: 0,
-          errors: 0
+        cell.textContent = val !== 0 ? val : "";
+        cell.onclick = () => {
+          selectedIdx = i;
+          renderBoard();
         };
+        boardEl.appendChild(cell);
       }
-      await update(ref(db, `sudoku_rooms/${currentRoom}`), {
-        roundId: Date.now(),
-        puzzle: gen.puzzle,
-        solution: gen.solution,
-        winner: null,
-        players: resetPlayers
-      });
-    });
+    }
 
-    el.leaveRoomBtn.addEventListener("click", () => {
-      if (unsubscribeRoom) unsubscribeRoom();
-      clearInterval(timerInterval);
-      currentRoom = null;
-      el.gameCard.classList.add("hidden");
-      el.lobbyCard.classList.remove("hidden");
-    });
+    function renderKeypad() {
+      const kp = document.getElementById("keypad");
+      kp.innerHTML = "";
+      for (let n = 1; n <= 9; n++) {
+        let placed = 0;
+        for (let i = 0; i < 81; i++) {
+          if (currentBoard[i] === n && currentBoard[i] === solution[i]) placed++;
+        }
+        const left = Math.max(0, 9 - placed);
+
+        const btn = document.createElement("button");
+        btn.className = "key-btn" + (left === 0 ? " done" : "");
+        btn.innerHTML = `<span class="num">${n}</span><span class="rem">${settings.highlight ? left : ""}</span>`;
+        btn.onclick = () => placeNumber(n);
+        kp.appendChild(btn);
+      }
+    }
+
+    async function placeNumber(num) {
+      if (matchFinished || selectedIdx === null || puzzle[selectedIdx] !== 0) return;
+      currentBoard[selectedIdx] = num;
+
+      if (num === solution[selectedIdx]) {
+        score += 15;
+        playTone(620, 0.09, "triangle");
+      } else {
+        mistakes += 1;
+        if (settings.penalty) {
+          score = Math.max(0, score - 25);
+        }
+        playTone(190, 0.16, "sawtooth");
+      }
+
+      renderBoard();
+      renderKeypad();
+      updateHud();
+      await pushProgress();
+      checkWin();
+    }
+
+    document.getElementById("btnClear").onclick = async () => {
+      if (matchFinished || selectedIdx === null || puzzle[selectedIdx] !== 0) return;
+      currentBoard[selectedIdx] = 0;
+      renderBoard();
+      renderKeypad();
+      updateHud();
+      await pushProgress();
+    };
+
+    document.getElementById("btnHint").onclick = async () => {
+      if (matchFinished || hintsLeft <= 0) return;
+      const target = selectedIdx !== null && currentBoard[selectedIdx] !== solution[selectedIdx]
+        ? selectedIdx
+        : currentBoard.findIndex((v, idx) => v !== solution[idx]);
+      if (target === -1) return;
+      currentBoard[target] = solution[target];
+      puzzle[target] = solution[target];
+      hintsLeft -= 1;
+      score += 10;
+      playTone(760, 0.12, "sine");
+      renderBoard();
+      renderKeypad();
+      updateHud();
+      await pushProgress();
+      checkWin();
+    };
+
+    document.getElementById("btnAttack").onclick = async () => {
+      if (!settings.attack || matchFinished || attacksLeft <= 0 || !roomId) return;
+      attacksLeft -= 1;
+      updateHud();
+      playTone(440, 0.14, "square");
+      await push(ref(db, `rooms/${roomId}/attacks`), {
+        from: playerId,
+        type: "scramble",
+        ts: Date.now()
+      });
+    };
+
+    async function pushProgress() {
+      if (!roomId) return;
+      const filled = currentBoard.filter(v => v && v !== 0).length;
+      await update(ref(db, `rooms/${roomId}/players/${playerId}`), {
+        name: (document.getElementById("playerName").value || "Oyuncu").trim(),
+        score,
+        mistakes,
+        progress: Math.round((filled / 81) * 100),
+        board: currentBoard
+      });
+    }
+
+    async function checkWin() {
+      const allCorrect = currentBoard.every((v, idx) => v === solution[idx]);
+      if (!allCorrect || matchFinished) return;
+      matchFinished = true;
+      playTone(880, 0.25, "triangle");
+
+      if (settings.stats) {
+        localStats.games += 1;
+        localStats.wins += 1;
+        if (score > localStats.bestScore) localStats.bestScore = score;
+        saveJson("sudoku_duello_stats_v1", localStats);
+        if (isHost) roomWins.p1 += 1; else roomWins.p2 += 1;
+      }
+
+      if (roomId) {
+        await update(ref(db, `rooms/${roomId}`), {
+          winner: playerId,
+          wins: roomWins
+        });
+      }
+
+      showMatchEnd(true);
+    }
+
+    function showMatchEnd(won) {
+      matchFinished = true;
+      document.getElementById("matchResultText").textContent = won
+        ? `Kazandınız! Skorunuz: ${score}`
+        : `Rakip turu tamamladı! Skorunuz: ${score}`;
+      document.getElementById("matchEndBox").style.display = settings.rematch ? "block" : "none";
+      updateHud();
+    }
+
+    function startNewRound(seedData) {
+      puzzle = [...seedData.puzzle];
+      solution = [...seedData.solution];
+      currentBoard = [...puzzle];
+      selectedIdx = null;
+      score = 0;
+      mistakes = 0;
+      hintsLeft = 2;
+      attacksLeft = 1;
+      matchFinished = false;
+      document.getElementById("matchEndBox").style.display = "none";
+      document.getElementById("attackAlert").classList.remove("active");
+      renderBoard();
+      renderKeypad();
+      updateHud();
+      pushProgress();
+    }
+
+    document.getElementById("btnRematch").onclick = async () => {
+      if (!roomId) return;
+      const diff = document.getElementById("difficulty").value;
+      const gen = generateSudoku(diff);
+      const roundId = Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+      await update(ref(db, `rooms/${roomId}`), {
+        puzzle: gen.puz,
+        solution: gen.sol,
+        winner: null,
+        roundId
+      });
+    };
+
+    function bindRoomListeners(code) {
+      roomId = code;
+      document.getElementById("lobbyCard").style.display = "none";
+      document.getElementById("gameCard").style.display = "block";
+      document.getElementById("roomInfo").textContent = `Oda: ${code}`;
+
+      onValue(ref(db, `rooms/${code}`), (snap) => {
+        const data = snap.val();
+        if (!data) return;
+
+        if (Array.isArray(data.puzzle) && data.puzzle.length === 81) {
+          puzzle = [...data.puzzle];
+        }
+        if (Array.isArray(data.solution) && data.solution.length === 81) {
+          solution = [...data.solution];
+        }
+
+        if (data.wins && settings.stats) {
+          roomWins = { p1: data.wins.p1 || 0, p2: data.wins.p2 || 0 };
+          updateHud();
+        }
+
+        if (data.roundId && data.roundId !== lastRematchSeed && Array.isArray(data.puzzle) && Array.isArray(data.solution)) {
+          lastRematchSeed = data.roundId;
+          startNewRound({ puzzle: data.puzzle, solution: data.solution });
+        }
+
+        if (data.winner && !matchFinished) {
+          const won = data.winner === playerId;
+          if (!won && settings.stats) {
+            localStats.games += 1;
+            localStats.losses += 1;
+            saveJson("sudoku_duello_stats_v1", localStats);
+          }
+          showMatchEnd(won);
+        }
+
+        const players = data.players || {};
+        const oppEntry = Object.entries(players).find(([id]) => id !== playerId);
+        if (oppEntry) {
+          const opp = oppEntry[1];
+          document.getElementById("oppName").textContent = `${opp.name || "Rakip"} (${opp.score || 0}p)`;
+          updateOpponentMaps(opp.board);
+        } else {
+          document.getElementById("oppName").textContent = "Rakip Bekleniyor...";
+          updateOpponentMaps([]);
+        }
+      });
+
+      onValue(ref(db, `rooms/${code}/attacks`), (snap) => {
+        if (!settings.attack) return;
+        snap.forEach(child => {
+          const atk = child.val();
+          if (atk && atk.from !== playerId && atk.ts > lastAttackTs) {
+            lastAttackTs = atk.ts;
+            playTone(260, 0.25, "sawtooth");
+            const wrap = document.getElementById("boardWrap");
+            const alertEl = document.getElementById("attackAlert");
+            wrap.classList.add("scramble");
+            alertEl.classList.add("active");
+            setTimeout(() => {
+              wrap.classList.remove("scramble");
+              alertEl.classList.remove("active");
+            }, 4000);
+          }
+        });
+      });
+    }
+
+    document.getElementById("btnCreateRoom").onclick = async () => {
+      const name = (document.getElementById("playerName").value || "Oyuncu 1").trim();
+      const diff = document.getElementById("difficulty").value;
+      const code = Math.random().toString(36).substring(2, 7).toUpperCase();
+      const gen = generateSudoku(diff);
+      const roundId = Date.now() + "_init";
+
+      isHost = true;
+      lastRematchSeed = roundId;
+      puzzle = [...gen.puz];
+      solution = [...gen.sol];
+      currentBoard = [...puzzle];
+      score = 0; mistakes = 0; hintsLeft = 2; attacksLeft = 1; matchFinished = false;
+      roomWins = { p1: 0, p2: 0 };
+
+      await set(ref(db, `rooms/${code}`), {
+        createdAt: Date.now(),
+        difficulty: diff,
+        puzzle,
+        solution,
+        roundId,
+        winner: null,
+        wins: roomWins,
+        players: {
+          [playerId]: { name, score: 0, mistakes: 0, progress: 0, board: currentBoard }
+        }
+      });
+
+      bindRoomListeners(code);
+      renderBoard();
+      renderKeypad();
+      updateHud();
+    };
+
+    document.getElementById("btnJoinRoom").onclick = async () => {
+      const code = (document.getElementById("roomCodeInput").value || "").trim().toUpperCase();
+      const name = (document.getElementById("playerName").value || "Oyuncu 2").trim();
+      if (!code) {
+        document.getElementById("lobbyStatus").textContent = "Lütfen bir oda kodu girin.";
+        return;
+      }
+
+      isHost = false;
+      await update(ref(db, `rooms/${code}/players/${playerId}`), {
+        name,
+        score: 0,
+        mistakes: 0,
+        progress: 0,
+        board: []
+      });
+
+      bindRoomListeners(code);
+    };
+
+    syncSettingsUI();
   </script>
 </body>
 </html>
