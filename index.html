@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Sudoku Düello — 2 Oyuncu</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #273549;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+      --border: #334155;
+      --cell-fixed: #182234;
+      --cell-selected: #1d4ed8;
+      --cell-peer: #1e3a5f;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+      display: flex;
+      justify-content: center;
+      padding: 12px;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 520px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+    }
+
+    h1 {
+      margin: 0 0 4px 0;
+      font-size: 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .badge {
+      font-size: 0.75rem;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      color: var(--accent);
+      border: 1px solid var(--border);
+      font-weight: 600;
+    }
+
+    .sub {
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin: 0;
+    }
+
+    .row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .col {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    input, select, button {
+      font-family: inherit;
+      font-size: 0.95rem;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      outline: none;
+    }
+
+    input, select {
+      background: var(--bg);
+      color: var(--text);
+      padding: 10px 12px;
+      flex: 1;
+      min-width: 110px;
+    }
+
+    input:focus, select:focus {
+      border-color: var(--accent);
+    }
+
+    button {
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 10px 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.08s ease, background 0.15s ease, opacity 0.15s ease;
+    }
+
+    button:active {
+      transform: scale(0.97);
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: #082f49;
+      border-color: var(--accent);
+    }
+
+    button.success {
+      background: var(--accent-2);
+      color: #052e16;
+      border-color: var(--accent-2);
+    }
+
+    button.warn {
+      background: rgba(245, 158, 11, 0.16);
+      color: #fcd34d;
+      border-color: rgba(245, 158, 11, 0.45);
+    }
+
+    button.active-mode {
+      background: var(--accent);
+      color: #082f49;
+      border-color: var(--accent);
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      text-align: center;
+    }
+
+    .stat-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 6px;
+    }
+
+    .stat-label {
+      font-size: 0.7rem;
+      color: var(--muted);
+    }
+
+    .stat-val {
+      font-size: 1rem;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .duel-bar {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .player-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+
+    .player-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .progress-track {
+      height: 8px;
+      background: var(--panel-2);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      transition: width 0.25s ease;
+    }
+
+    .my-fill { background: var(--accent-2); }
+    .opp-fill { background: var(--warn); }
+
+    .minimap-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px;
+    }
+
+    .minimap-title {
+      font-size: 0.72rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .minimap {
+      display: grid;
+      grid-template-columns: repeat(9, 1fr);
+      width: 99px;
+      height: 99px;
+      border: 1px solid #475569;
+      background: #0b1120;
+    }
+
+    .mini-cell {
+      border: 0.5px solid rgba(148, 163, 184, 0.14);
+    }
+
+    .mini-cell.opp-filled {
+      background: var(--warn);
+    }
+
+    .mini-cell.opp-fixed {
+      background: rgba(148, 163, 184, 0.25);
+    }
+
+    .board-wrap {
+      display: flex;
+      justify-content: center;
+    }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(9, 1fr);
+      width: 100%;
+      max-width: 450px;
+      aspect-ratio: 1 / 1;
+      border: 2px solid #cbd5e1;
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--bg);
+    }
+
+    .cell {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: clamp(1rem, 4.4vw, 1.45rem);
+      font-weight: 700;
+      border-right: 1px solid #334155;
+      border-bottom: 1px solid #334155;
+      cursor: pointer;
+    }
+
+    .cell:nth-child(9n) { border-right: none; }
+    .cell:nth-child(n+73) { border-bottom: none; }
+    .cell:nth-child(3n) { border-right: 2px solid #94a3b8; }
+    .cell:nth-child(9n) { border-right: none; }
+    .cell.box-bottom { border-bottom: 2px solid #94a3b8; }
+
+    .cell.fixed {
+      background: var(--cell-fixed);
+      color: #e2e8f0;
+    }
+
+    .cell.peer {
+      background: var(--cell-peer);
+    }
+
+    .cell.selected {
+      background: var(--cell-selected);
+      color: #ffffff;
+    }
+
+    .cell.user-val {
+      color: #7dd3fc;
+    }
+
+    .cell.wrong {
+      background: rgba(239, 68, 68, 0.26);
+      color: #fca5a5;
+    }
+
+    .notes {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      width: 100%;
+      height: 100%;
+      padding: 2px;
+      font-size: 0.56rem;
+      line-height: 1;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .notes span {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .numpad {
+      display: grid;
+      grid-template-columns: repeat(9, 1fr);
+      gap: 6px;
+    }
+
+    .num-btn {
+      padding: 10px 0;
+      font-size: 1.05rem;
+      font-weight: 700;
+      background: var(--panel-2);
+    }
+
+    .status-msg {
+      font-size: 0.85rem;
+      color: #bae6fd;
+      min-height: 20px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .winner-banner {
+      background: rgba(34, 197, 94, 0.15);
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      color: #86efac;
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 0.92rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="card">
+      <h1>
+        <span>Sudoku Düello</span>
+        <span class="badge" id="connBadge">Bağlanıyor...</span>
+      </h1>
+      <p class="sub">İki telefondan aynı oda koduyla girin; rakibinizi canlı haritada görün.</p>
+    </div>
+
+    <div class="card col" id="lobbyCard">
+      <div class="row">
+        <input type="text" id="playerName" placeholder="Adınız (örn. Metin)" maxlength="16" />
+        <select id="difficultySelect">
+          <option value="easy">Kolay Seviye</option>
+          <option value="medium" selected>Orta Seviye</option>
+          <option value="hard">Zor Seviye</option>
+        </select>
+      </div>
+      <div class="row">
+        <button class="primary" id="createRoomBtn" style="flex:1;">Yeni Oda Kur</button>
+        <input type="text" id="roomCodeInput" placeholder="Oda Kodu" maxlength="6" style="text-transform:uppercase; max-width:130px;" />
+        <button class="success" id="joinRoomBtn">Odaya Katıl</button>
+      </div>
+      <div class="status-msg" id="lobbyStatus"></div>
+    </div>
+
+    <div class="card col hidden" id="gameCard">
+      <div class="row" style="justify-content: space-between;">
+        <div>
+          <strong>Oda: <span id="activeRoomCode" style="color:var(--accent);">----</span></strong>
+          <span class="sub" id="activeDiffText">• Orta</span>
+        </div>
+        <div class="row">
+          <button id="newRoundBtn" class="warn" style="padding:7px 10px; font-size:0.82rem;">Yeni Tahta</button>
+          <button id="leaveRoomBtn" style="padding:7px 10px; font-size:0.82rem;">Çık</button>
+        </div>
+      </div>
+
+      <div id="winnerBanner" class="winner-banner hidden"></div>
+
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div class="stat-label">Skor</div>
+          <div class="stat-val" id="scoreVal">0</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Joker</div>
+          <div class="stat-val" id="hintVal">3</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Hata</div>
+          <div class="stat-val" id="errVal">0/5</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Süre</div>
+          <div class="stat-val" id="timeVal">00:00</div>
+        </div>
+      </div>
+
+      <div class="duel-bar">
+        <div class="col">
+          <div class="player-card">
+            <div class="player-top">
+              <span id="myLabel">Siz</span>
+              <span id="myPct">0%</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill my-fill" id="myBar"></div>
+            </div>
+          </div>
+          <div class="player-card">
+            <div class="player-top">
+              <span id="oppLabel">Rakip bekleniyor...</span>
+              <span id="oppPct">0%</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill opp-fill" id="oppBar"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="minimap-wrap">
+          <div class="minimap-title">Rakip Haritası</div>
+          <div class="minimap" id="miniMap"></div>
+        </div>
+      </div>
+
+      <div class="board-wrap">
+        <div class="board" id="board"></div>
+      </div>
+
+      <div class="row">
+        <button id="noteModeBtn" style="flex:1;">Not Modu: Kapalı</button>
+        <button id="hintBtn" class="warn" style="flex:1;">Joker (İpucu)</button>
+        <button id="eraseBtn" style="flex:1;">Sil</button>
+      </div>
+
+      <div class="numpad" id="numpad"></div>
+      <div class="status-msg" id="gameStatus"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getDatabase, ref, set, update, onValue, get } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCUFNwWBWIExJXmAcG9OfE4o-TOzucaxtI",
+      authDomain: "sudoku-d63cb.firebaseapp.com",
+      databaseURL: "https://sudoku-d63cb-default-rtdb.firebaseio.com",
+      projectId: "sudoku-d63cb",
+      storageBucket: "sudoku-d63cb.firebasestorage.app",
+      messagingSenderId: "599157361940",
+      appId: "1:599157361940:web:fefef16cc964cc87460601",
+      measurementId: "G-BCJ7FHK28T"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    const playerId = "p_" + Math.random().toString(36).slice(2, 9);
+    let currentRoom = null;
+    let unsubscribeRoom = null;
+
+    let puzzle = [];
+    let solution = [];
+    let grid = [];
+    let notes = Array.from({ length: 81 }, () => []);
+    let selectedIdx = 0;
+    let noteMode = false;
+    let score = 0;
+    let hintsLeft = 3;
+    let errors = 0;
+    const maxErrors = 5;
+    let seconds = 0;
+    let timerInterval = null;
+    let finished = false;
+    let latestRoomData = null;
+
+    const el = {
+      connBadge: document.getElementById("connBadge"),
+      lobbyCard: document.getElementById("lobbyCard"),
+      gameCard: document.getElementById("gameCard"),
+      playerName: document.getElementById("playerName"),
+      difficultySelect: document.getElementById("difficultySelect"),
+      createRoomBtn: document.getElementById("createRoomBtn"),
+      roomCodeInput: document.getElementById("roomCodeInput"),
+      joinRoomBtn: document.getElementById("joinRoomBtn"),
+      lobbyStatus: document.getElementById("lobbyStatus"),
+      activeRoomCode: document.getElementById("activeRoomCode"),
+      activeDiffText: document.getElementById("activeDiffText"),
+      newRoundBtn: document.getElementById("newRoundBtn"),
+      leaveRoomBtn: document.getElementById("leaveRoomBtn"),
+      winnerBanner: document.getElementById("winnerBanner"),
+      scoreVal: document.getElementById("scoreVal"),
+      hintVal: document.getElementById("hintVal"),
+      errVal: document.getElementById("errVal"),
+      timeVal: document.getElementById("timeVal"),
+      myLabel: document.getElementById("myLabel"),
+      myPct: document.getElementById("myPct"),
+      myBar: document.getElementById("myBar"),
+      oppLabel: document.getElementById("oppLabel"),
+      oppPct: document.getElementById("oppPct"),
+      oppBar: document.getElementById("oppBar"),
+      miniMap: document.getElementById("miniMap"),
+      board: document.getElementById("board"),
+      noteModeBtn: document.getElementById("noteModeBtn"),
+      hintBtn: document.getElementById("hintBtn"),
+      eraseBtn: document.getElementById("eraseBtn"),
+      numpad: document.getElementById("numpad"),
+      gameStatus: document.getElementById("gameStatus")
+    };
+
+    el.connBadge.textContent = "Hazır";
+
+    // Sudoku üretici
+    function shuffle(arr) {
+      const a = arr.slice();
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function isValid(board, row, col, num) {
+      for (let i = 0; i < 9; i++) {
+        if (board[row * 9 + i] === num) return false;
+        if (board[i * 9 + col] === num) return false;
+      }
+      const br = Math.floor(row / 3) * 3;
+      const bc = Math.floor(col / 3) * 3;
+      for (let r = br; r < br + 3; r++) {
+        for (let c = bc; c < bc + 3; c++) {
+          if (board[r * 9 + c] === num) return false;
+        }
+      }
+      return true;
+    }
+
+    function solveSudoku(board) {
+      const empty = board.findIndex(v => v === 0);
+      if (empty === -1) return true;
+      const r = Math.floor(empty / 9);
+      const c = empty % 9;
+      for (const num of shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9])) {
+        if (isValid(board, r, c, num)) {
+          board[empty] = num;
+          if (solveSudoku(board)) return true;
+          board[empty] = 0;
+        }
+      }
+      return false;
+    }
+
+    function generateBoard(difficulty) {
+      const full = Array(81).fill(0);
+      solveSudoku(full);
+      const removeMap = { easy: 36, medium: 46, hard: 54 };
+      const toRemove = removeMap[difficulty] || 46;
+      const puz = full.slice();
+      for (const idx of shuffle([...Array(81).keys()]).slice(0, toRemove)) {
+        puz[idx] = 0;
+      }
+      return { puzzle: puz, solution: full };
+    }
+
+    function diffLabel(d) {
+      return d === "easy" ? "Kolay" : d === "hard" ? "Zor" : "Orta";
+    }
+
+    function formatTime(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, "0");
+      const s = String(sec % 60).padStart(2, "0");
+      return `${m}:${s}`;
+    }
+
+    function startTimer() {
+      clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        if (!finished) {
+          seconds++;
+          el.timeVal.textContent = formatTime(seconds);
+        }
+      }, 1000);
+    }
+
+    function buildUI() {
+      el.board.innerHTML = "";
+      for (let i = 0; i < 81; i++) {
+        const cell = document.createElement("div");
+        cell.className = "cell";
+        const r = Math.floor(i / 9);
+        if (r === 2 || r === 5) cell.classList.add("box-bottom");
+        cell.addEventListener("click", () => {
+          selectedIdx = i;
+          renderBoard();
+        });
+        el.board.appendChild(cell);
+      }
+
+      el.miniMap.innerHTML = "";
+      for (let i = 0; i < 81; i++) {
+        const mCell = document.createElement("div");
+        mCell.className = "mini-cell";
+        el.miniMap.appendChild(mCell);
+      }
+
+      el.numpad.innerHTML = "";
+      for (let n = 1; n <= 9; n++) {
+        const btn = document.createElement("button");
+        btn.className = "num-btn";
+        btn.textContent = n;
+        btn.addEventListener("click", () => handleNumberInput(n));
+        el.numpad.appendChild(btn);
+      }
+    }
+
+    function myFilledCount(arr = grid) {
+      return arr.filter(v => v !== 0).length;
+    }
+
+    function renderBoard() {
+      const selR = Math.floor(selectedIdx / 9);
+      const selC = selectedIdx % 9;
+      const selB = Math.floor(selR / 3) * 3 + Math.floor(selC / 3);
+      const selVal = grid[selectedIdx];
+
+      const cells = el.board.children;
+      for (let i = 0; i < 81; i++) {
+        const cEl = cells[i];
+        const r = Math.floor(i / 9);
+        const c = i % 9;
+        const b = Math.floor(r / 3) * 3 + Math.floor(c / 3);
+        const fixed = puzzle[i] !== 0;
+        const val = grid[i];
+
+        cEl.className = "cell";
+        if (r === 2 || r === 5) cEl.classList.add("box-bottom");
+        if (fixed) cEl.classList.add("fixed");
+        if (i === selectedIdx) {
+          cEl.classList.add("selected");
+        } else if (r === selR || c === selC || b === selB || (selVal !== 0 && val === selVal)) {
+          cEl.classList.add("peer");
+        }
+
+        if (!fixed && val !== 0) {
+          cEl.classList.add("user-val");
+          if (val !== solution[i]) cEl.classList.add("wrong");
+        }
+
+        if (val !== 0) {
+          cEl.textContent = val;
+        } else if (notes[i] && notes[i].length > 0) {
+          cEl.innerHTML = `<div class="notes">${[1,2,3,4,5,6,7,8,9].map(n => `<span>${notes[i].includes(n) ? n : ""}</span>`).join("")}</div>`;
+        } else {
+          cEl.textContent = "";
+        }
+      }
+
+      const filled = myFilledCount();
+      const pct = Math.round((filled / 81) * 100);
+      el.myPct.textContent = `${pct}%`;
+      el.myBar.style.width = `${pct}%`;
+      el.scoreVal.textContent = score;
+      el.hintVal.textContent = hintsLeft;
+      el.errVal.textContent = `${errors}/${maxErrors}`;
+    }
+
+    function renderOpponent(roomData) {
+      latestRoomData = roomData;
+      const players = roomData.players || {};
+      const oppEntry = Object.entries(players).find(([id]) => id !== playerId);
+      const miniCells = el.miniMap.children;
+
+      for (let i = 0; i < 81; i++) {
+        miniCells[i].className = "mini-cell";
+      }
+
+      if (!oppEntry) {
+        el.oppLabel.textContent = "Rakip bekleniyor...";
+        el.oppPct.textContent = "0%";
+        el.oppBar.style.width = "0%";
+        return;
+      }
+
+      const [, opp] = oppEntry;
+      const oppGrid = opp.grid || Array(81).fill(0);
+      const oppFilled = oppGrid.filter(v => v !== 0).length;
+      const oppPct = Math.round((oppFilled / 81) * 100);
+
+      el.oppLabel.textContent = `${opp.name || "Rakip"} (${opp.score || 0}p)`;
+      el.oppPct.textContent = `${oppPct}%`;
+      el.oppBar.style.width = `${oppPct}%`;
+
+      for (let i = 0; i < 81; i++) {
+        if (oppGrid[i] !== 0) {
+          miniCells[i].classList.add(puzzle[i] !== 0 ? "opp-fixed" : "opp-filled");
+        }
+      }
+
+      if (roomData.winner && roomData.winner !== playerId) {
+        finished = true;
+        el.winnerBanner.classList.remove("hidden");
+        el.winnerBanner.textContent = `Rakip (${opp.name || "Rakip"}) bulmacayı daha önce bitirdi!`;
+      }
+    }
+
+    async function syncProgress(wonNow = false) {
+      if (!currentRoom) return;
+      const updatesObj = {
+        [`players/${playerId}/grid`]: grid,
+        [`players/${playerId}/score`]: score,
+        [`players/${playerId}/errors`]: errors,
+        [`players/${playerId}/updatedAt`]: Date.now()
+      };
+      if (wonNow && latestRoomData && !latestRoomData.winner) {
+        updatesObj.winner = playerId;
+        updatesObj.winnerName = el.playerName.value.trim() || "Oyuncu";
+      }
+      await update(ref(db, `sudoku_rooms/${currentRoom}`), updatesObj);
+    }
+
+    function checkWin() {
+      const allCorrect = solution.every((val, idx) => grid[idx] === val);
+      if (allCorrect && !finished) {
+        finished = true;
+        score += 150;
+        el.scoreVal.textContent = score;
+        el.winnerBanner.classList.remove("hidden");
+        el.winnerBanner.textContent = `Tebrikler! Bulmacayı tamamladınız. Toplam Skor: ${score}`;
+        syncProgress(true);
+      }
+    }
+
+    function handleNumberInput(num) {
+      if (finished) return;
+      if (puzzle[selectedIdx] !== 0) {
+        el.gameStatus.textContent = "Sabit sayılar değiştirilemez.";
+        return;
+      }
+
+      if (noteMode) {
+        if (grid[selectedIdx] !== 0) return;
+        const arr = notes[selectedIdx] || [];
+        notes[selectedIdx] = arr.includes(num) ? arr.filter(x => x !== num) : [...arr, num];
+        renderBoard();
+        return;
+      }
+
+      notes[selectedIdx] = [];
+      if (solution[selectedIdx] === num) {
+        if (grid[selectedIdx] !== num) score += 15;
+        grid[selectedIdx] = num;
+        el.gameStatus.textContent = "Doğru hamle (+15 puan).";
+      } else {
+        grid[selectedIdx] = num;
+        errors++;
+        score = Math.max(0, score - 10);
+        el.gameStatus.textContent = "Hatalı sayı (-10 puan).";
+      }
+
+      renderBoard();
+      syncProgress(false);
+      checkWin();
+    }
+
+    el.noteModeBtn.addEventListener("click", () => {
+      noteMode = !noteMode;
+      el.noteModeBtn.textContent = `Not Modu: ${noteMode ? "Açık" : "Kapalı"}`;
+      el.noteModeBtn.classList.toggle("active-mode", noteMode);
+    });
+
+    el.eraseBtn.addEventListener("click", () => {
+      if (finished || puzzle[selectedIdx] !== 0) return;
+      grid[selectedIdx] = 0;
+      notes[selectedIdx] = [];
+      renderBoard();
+      syncProgress(false);
+    });
+
+    el.hintBtn.addEventListener("click", () => {
+      if (finished) return;
+      if (hintsLeft <= 0) {
+        el.gameStatus.textContent = "Joker hakkınız kalmadı.";
+        return;
+      }
+      const targetIdx = grid[selectedIdx] !== solution[selectedIdx] && puzzle[selectedIdx] === 0
+        ? selectedIdx
+        : grid.findIndex((v, i) => puzzle[i] === 0 && v !== solution[i]);
+
+      if (targetIdx === -1) return;
+      hintsLeft--;
+      grid[targetIdx] = solution[targetIdx];
+      notes[targetIdx] = [];
+      selectedIdx = targetIdx;
+      el.gameStatus.textContent = "Joker kullanıldı! Doğru sayı yerleştirildi.";
+      renderBoard();
+      syncProgress(false);
+      checkWin();
+    });
+
+    function initLocalRound(roomData) {
+      puzzle = roomData.puzzle.slice();
+      solution = roomData.solution.slice();
+      grid = puzzle.slice();
+      notes = Array.from({ length: 81 }, () => []);
+      selectedIdx = puzzle.findIndex(v => v === 0);
+      if (selectedIdx === -1) selectedIdx = 0;
+      score = 0;
+      hintsLeft = 3;
+      errors = 0;
+      seconds = 0;
+      finished = false;
+      el.winnerBanner.classList.add("hidden");
+      el.activeDiffText.textContent = `• ${diffLabel(roomData.difficulty)}`;
+      el.myLabel.textContent = el.playerName.value.trim() || "Siz";
+      buildUI();
+      renderBoard();
+      startTimer();
+    }
+
+    function attachRoomListener(code, isNewRound = false) {
+      if (unsubscribeRoom) unsubscribeRoom();
+      currentRoom = code;
+      el.activeRoomCode.textContent = code;
+      el.lobbyCard.classList.add("hidden");
+      el.gameCard.classList.remove("hidden");
+
+      let initialized = false;
+      const roomRef = ref(db, `sudoku_rooms/${code}`);
+      unsubscribeRoom = onValue(roomRef, (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.val();
+        if (!initialized || (isNewRound && data.roundId !== latestRoomData?.roundId)) {
+          initialized = true;
+          isNewRound = false;
+          initLocalRound(data);
+        }
+        renderOpponent(data);
+      });
+    }
+
+    el.createRoomBtn.addEventListener("click", async () => {
+      const name = el.playerName.value.trim() || "Oyuncu 1";
+      const difficulty = el.difficultySelect.value;
+      const code = Math.random().toString(36).substring(2, 7).toUpperCase();
+      const gen = generateBoard(difficulty);
+
+      const roomPayload = {
+        code,
+        difficulty,
+        roundId: Date.now(),
+        puzzle: gen.puzzle,
+        solution: gen.solution,
+        winner: null,
+        players: {
+          [playerId]: {
+            name,
+            grid: gen.puzzle.slice(),
+            score: 0,
+            errors: 0
+          }
+        }
+      };
+
+      try {
+        await set(ref(db, `sudoku_rooms/${code}`), roomPayload);
+        attachRoomListener(code, true);
+      } catch (err) {
+        el.lobbyStatus.textContent = "Oda kurulamadı: " + err.message;
+      }
+    });
+
+    el.joinRoomBtn.addEventListener("click", async () => {
+      const code = el.roomCodeInput.value.trim().toUpperCase();
+      const name = el.playerName.value.trim() || "Oyuncu 2";
+      if (!code) {
+        el.lobbyStatus.textContent = "Lütfen oda kodunu girin.";
+        return;
+      }
+
+      try {
+        const snap = await get(ref(db, `sudoku_rooms/${code}`));
+        if (!snap.exists()) {
+          el.lobbyStatus.textContent = "Bu kodla açık bir oda bulunamadı.";
+          return;
+        }
+        const roomData = snap.val();
+        await set(ref(db, `sudoku_rooms/${code}/players/${playerId}`), {
+          name,
+          grid: roomData.puzzle.slice(),
+          score: 0,
+          errors: 0
+        });
+        attachRoomListener(code, true);
+      } catch (err) {
+        el.lobbyStatus.textContent = "Odaya katılınamadı: " + err.message;
+      }
+    });
+
+    el.newRoundBtn.addEventListener("click", async () => {
+      if (!currentRoom || !latestRoomData) return;
+      const gen = generateBoard(latestRoomData.difficulty || "medium");
+      const resetPlayers = {};
+      for (const [pid, p] of Object.entries(latestRoomData.players || {})) {
+        resetPlayers[pid] = {
+          name: p.name,
+          grid: gen.puzzle.slice(),
+          score: 0,
+          errors: 0
+        };
+      }
+      await update(ref(db, `sudoku_rooms/${currentRoom}`), {
+        roundId: Date.now(),
+        puzzle: gen.puzzle,
+        solution: gen.solution,
+        winner: null,
+        players: resetPlayers
+      });
+    });
+
+    el.leaveRoomBtn.addEventListener("click", () => {
+      if (unsubscribeRoom) unsubscribeRoom();
+      clearInterval(timerInterval);
+      currentRoom = null;
+      el.gameCard.classList.add("hidden");
+      el.lobbyCard.classList.remove("hidden");
+    });
+  </script>
+</body>
+</html>
